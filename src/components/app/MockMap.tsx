@@ -12,13 +12,13 @@ interface Props {
   pickupRadius?: boolean;
   walkPath?: LatLng[];
   heatmap?: DemandCell[];
-  destination?: LatLng;
+  destination?: LatLng | undefined;
   className?: string;
   children?: ReactNode;
 }
 
 export function pointAlong(path: LatLng[], t: number): LatLng & { angle: number } {
-  const segs = path.slice(1).map((p, i) => ({ a: path[i], b: p, len: Math.hypot(p.x - path[i].x, p.y - path[i].y) }));
+  const segs = path.slice(1).map((p, i) => { const a = path[i]!; return { a, b: p, len: Math.hypot(p.x - a.x, p.y - a.y) }; });
   const total = segs.reduce((s, x) => s + x.len, 0);
   let d = Math.max(0, Math.min(1, t)) * total;
   for (const s of segs) {
@@ -28,7 +28,7 @@ export function pointAlong(path: LatLng[], t: number): LatLng & { angle: number 
     }
     d -= s.len;
   }
-  const l = path[path.length - 1];
+  const l = path[path.length - 1]!;
   return { ...l, angle: 0 };
 }
 

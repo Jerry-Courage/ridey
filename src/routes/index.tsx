@@ -51,7 +51,7 @@ function HomePage() {
   }
   function voice() {
     setListening(true);
-    setTimeout(() => { setListening(false); setQuery(AI_PROMPTS[0]); runAI(AI_PROMPTS[0]); }, 1800);
+    setTimeout(() => { setListening(false); setQuery(AI_PROMPTS[0]!); runAI(AI_PROMPTS[0]!); }, 1800);
   }
 
   return (

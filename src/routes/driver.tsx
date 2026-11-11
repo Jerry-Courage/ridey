@@ -34,9 +34,9 @@ function DriverPage() {
   useEffect(() => { fetchTripOffers().then(setOffers); }, []);
 
   const tripsPerHr = 2.4, avgFare = 21.5, share = 0.73, perMileCost = 0.09, milesPerHr = 18;
-  const gross = hours[0] * tripsPerHr * avgFare;
+  const gross = hours[0]! * tripsPerHr * avgFare;
   const yours = gross * share;
-  const cost = hours[0] * milesPerHr * perMileCost;
+  const cost = hours[0]! * milesPerHr * perMileCost;
   const net = yours - cost;
 
   return (
@@ -78,7 +78,7 @@ function DriverPage() {
         <div className="mt-3 flex items-center justify-between text-sm"><span>Hours online</span><b>{hours[0]} h</b></div>
         <Slider className="mt-2" min={1} max={12} step={1} value={hours} onValueChange={setHours} />
         <dl className="mt-4 space-y-1.5 text-sm">
-          <div className="flex justify-between"><dt className="text-muted-foreground">Rider fares ({(hours[0] * tripsPerHr).toFixed(0)} trips × ${avgFare})</dt><dd>${gross.toFixed(2)}</dd></div>
+          <div className="flex justify-between"><dt className="text-muted-foreground">Rider fares ({(hours[0]! * tripsPerHr).toFixed(0)} trips × ${avgFare})</dt><dd>${gross.toFixed(2)}</dd></div>
           <div className="flex justify-between"><dt className="text-muted-foreground">Your share (fixed {share * 100}%)</dt><dd>${yours.toFixed(2)}</dd></div>
           <div className="flex justify-between"><dt className="text-muted-foreground">Platform fee ({Math.round((1 - share) * 100)}%)</dt><dd>−${(gross - yours).toFixed(2)}</dd></div>
           <div className="flex justify-between"><dt className="text-muted-foreground">EV charging est.</dt><dd>−${cost.toFixed(2)}</dd></div>

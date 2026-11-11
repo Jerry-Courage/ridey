@@ -43,7 +43,7 @@ export async function parseIntent(text: string): Promise<ParsedIntent> {
 
 export async function requestRide(_tier: TierId): Promise<Driver> {
   await delay(1200); // TODO(backend): insert ride request row, subscribe to realtime matching
-  return NEARBY_DRIVERS[0];
+  return NEARBY_DRIVERS[0]!;
 }
 
 export async function fetchTripOffers(): Promise<TripOffer[]> {

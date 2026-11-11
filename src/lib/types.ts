@@ -37,4 +37,4 @@ export interface DemandCell { x: number; y: number; intensity: number; surge: nu
 
 export interface TripOffer { id: string; pickup: string; dropoff: string; miles: number; minutes: number; payout: number; aiScore: number; reason: string }
 
-export interface ParsedIntent { destination?: string; quiet?: boolean; bags?: number; arriveBy?: string; tier?: TierId; summary: string }
+export interface ParsedIntent { destination?: string | undefined; quiet?: boolean | undefined; bags?: number | undefined; arriveBy?: string | undefined; tier?: TierId | undefined; summary: string }

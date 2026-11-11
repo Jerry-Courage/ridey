@@ -3,8 +3,8 @@ import { useState } from "react";
 import type { Driver } from "@/lib/types";
 import { NEARBY_DRIVERS } from "@/lib/mock-data";
 
-export function DriverCard({ driver = NEARBY_DRIVERS[0] }: { driver?: Driver | null }) {
-  const d = driver ?? NEARBY_DRIVERS[0];
+export function DriverCard({ driver }: { driver?: Driver | null | undefined }) {
+  const d = driver ?? NEARBY_DRIVERS[0]!;
   const [chat, setChat] = useState(false);
   const [msgs, setMsgs] = useState<{ me: boolean; t: string }[]>([{ me: false, t: "Hi! I'm at the corner by the blue awning." }]);
   const [text, setText] = useState("");

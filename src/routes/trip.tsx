@@ -33,7 +33,7 @@ function TripPage() {
     const id = setInterval(() => setP((x) => (x >= 1 ? 1 : +(x + 0.01).toFixed(3))), 700);
     return () => clearInterval(id);
   }, []);
-  const step = [...ROUTE_STEPS].reverse().find((s) => p >= s.at) ?? ROUTE_STEPS[0];
+  const step = [...ROUTE_STEPS].reverse().find((s) => p >= s.at) ?? ROUTE_STEPS[0]!;
   const eta = Math.max(0, Math.round((1 - p) * 14));
 
   return (
