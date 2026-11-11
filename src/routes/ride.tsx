@@ -34,7 +34,7 @@ function RidePage() {
   const [booking, setBooking] = useState(false);
   const fare = quoteFare(tier);
   const forecast = useMemo(() => forecastFares(tier), [tier]);
-  const best = forecast.reduce((a, b) => (b.price < a.price ? b : a));
+  const best = forecast.filter((f) => f.minute <= 15).reduce((a, b) => (b.price < a.price ? b : a));
   const save = +(fare.total - best.price).toFixed(2);
   const price = lockedPrice ?? fare.total;
 
@@ -107,7 +107,7 @@ function RidePage() {
                 </linearGradient>
               </defs>
               <XAxis dataKey="minute" tickFormatter={(m) => `+${m}m`} tick={{ fontSize: 10, fill: "var(--color-muted-foreground)" }} axisLine={false} tickLine={false} />
-              <YAxis domain={["dataMin - 2", "dataMax + 2"]} tick={{ fontSize: 10, fill: "var(--color-muted-foreground)" }} axisLine={false} tickLine={false} />
+              <YAxis domain={["dataMin - 2", "dataMax + 2"]} tickFormatter={(v: number) => `$${Math.round(v)}`} tick={{ fontSize: 10, fill: "var(--color-muted-foreground)" }} axisLine={false} tickLine={false} />
               <Tooltip contentStyle={{ background: "var(--color-popover)", border: "1px solid var(--color-border)", borderRadius: 12, fontSize: 12 }} formatter={(v: number) => [`$${v.toFixed(2)}`, "Fare"]} labelFormatter={(m) => `In ${m} min`} />
               <Area type="monotone" dataKey="price" stroke="var(--color-accent)" strokeWidth={2} fill="url(#fc)" />
               <ReferenceDot x={best.minute} y={best.price} r={5} fill="var(--color-primary)" stroke="var(--color-card)" />
