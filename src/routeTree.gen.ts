@@ -10,11 +10,30 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as DriverRouteImport } from './routes/driver'
+import { Route as PickupRouteImport } from './routes/pickup'
+import { Route as ReceiptRouteImport } from './routes/receipt'
 import { Route as RideRouteImport } from './routes/ride'
+import { Route as TripRouteImport } from './routes/trip'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DriverRoute = DriverRouteImport.update({
+  id: '/driver',
+  path: '/driver',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PickupRoute = PickupRouteImport.update({
+  id: '/pickup',
+  path: '/pickup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReceiptRoute = ReceiptRouteImport.update({
+  id: '/receipt',
+  path: '/receipt',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RideRoute = RideRouteImport.update({
@@ -22,31 +41,52 @@ const RideRoute = RideRouteImport.update({
   path: '/ride',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TripRoute = TripRouteImport.update({
+  id: '/trip',
+  path: '/trip',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/driver': typeof DriverRoute
+  '/pickup': typeof PickupRoute
+  '/receipt': typeof ReceiptRoute
   '/ride': typeof RideRoute
+  '/trip': typeof TripRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/driver': typeof DriverRoute
+  '/pickup': typeof PickupRoute
+  '/receipt': typeof ReceiptRoute
   '/ride': typeof RideRoute
+  '/trip': typeof TripRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/driver': typeof DriverRoute
+  '/pickup': typeof PickupRoute
+  '/receipt': typeof ReceiptRoute
   '/ride': typeof RideRoute
+  '/trip': typeof TripRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/ride'
+  fullPaths: '/' | '/driver' | '/pickup' | '/receipt' | '/ride' | '/trip'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/ride'
-  id: '__root__' | '/' | '/ride'
+  to: '/' | '/driver' | '/pickup' | '/receipt' | '/ride' | '/trip'
+  id: '__root__' | '/' | '/driver' | '/pickup' | '/receipt' | '/ride' | '/trip'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  DriverRoute: typeof DriverRoute
+  PickupRoute: typeof PickupRoute
+  ReceiptRoute: typeof ReceiptRoute
   RideRoute: typeof RideRoute
+  TripRoute: typeof TripRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -58,6 +98,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/driver': {
+      id: '/driver'
+      path: '/driver'
+      fullPath: '/driver'
+      preLoaderRoute: typeof DriverRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pickup': {
+      id: '/pickup'
+      path: '/pickup'
+      fullPath: '/pickup'
+      preLoaderRoute: typeof PickupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/receipt': {
+      id: '/receipt'
+      path: '/receipt'
+      fullPath: '/receipt'
+      preLoaderRoute: typeof ReceiptRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/ride': {
       id: '/ride'
       path: '/ride'
@@ -65,12 +126,23 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RideRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/trip': {
+      id: '/trip'
+      path: '/trip'
+      fullPath: '/trip'
+      preLoaderRoute: typeof TripRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  DriverRoute: DriverRoute,
+  PickupRoute: PickupRoute,
+  ReceiptRoute: ReceiptRoute,
   RideRoute: RideRoute,
+  TripRoute: TripRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

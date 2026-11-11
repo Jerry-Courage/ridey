@@ -28,3 +28,7 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+- Mock data lives in src/lib/mock-data.ts and all data access goes through async functions in src/services/api.ts so a backend can replace them without touching screens.
+- Shared ride state lives in RideProvider (src/context/ride-context.tsx) mounted in __root so it persists across screen routes.
+- The map is a stylized SVG mock (src/components/app/MockMap.tsx) using 0-100 coordinates; swap for a real map library behind the same props.
