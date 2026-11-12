@@ -22,7 +22,7 @@ const Ctx = createContext<RideState | null>(null);
 export function RideProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<Mode>("rider");
   const [theme, setTheme] = useState<"dark" | "light">("dark");
-  const [destination, setDestination] = useState(SAVED_PLACES[1]!.address);
+  const [destination, setDestination] = useState(SAVED_PLACES[1]?.address ?? "500 Howard St");
   const [tier, setTier] = useState<TierId>("comfort");
   const [prefs, setPrefs] = useState<RidePrefs>({ quiet: false, temperature: "neutral", luggage: false, pet: false });
   const [driver, setDriver] = useState<Driver | null>(null);

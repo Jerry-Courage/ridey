@@ -1,6 +1,7 @@
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
+@import "maplibre-gl/dist/maplibre-gl.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -43,7 +44,7 @@
 }
 
 :root {
-  --radius: 1rem;
+  --radius: 0.5rem;
   --background: oklch(0.97 0.008 240);
   --foreground: oklch(0.2 0.04 260);
   --card: oklch(1 0 0);
@@ -71,33 +72,33 @@
   --map-water: oklch(0.85 0.05 220);
   --glow-primary: 0 0 24px color-mix(in oklab, var(--primary) 45%, transparent);
   --glow-accent: 0 0 24px color-mix(in oklab, var(--accent) 45%, transparent);
-  --gradient-brand: linear-gradient(135deg, var(--primary), var(--accent));
+  --gradient-brand: linear-gradient(0deg, var(--primary), var(--primary));
 }
 
 .dark {
-  --background: oklch(0.15 0.03 262);
-  --foreground: oklch(0.96 0.01 240);
-  --card: oklch(0.2 0.035 262);
-  --card-foreground: oklch(0.96 0.01 240);
-  --popover: oklch(0.2 0.035 262);
-  --popover-foreground: oklch(0.96 0.01 240);
-  --primary: oklch(0.78 0.18 160);
-  --primary-foreground: oklch(0.15 0.03 262);
-  --secondary: oklch(0.26 0.035 262);
-  --secondary-foreground: oklch(0.96 0.01 240);
-  --muted: oklch(0.26 0.035 262);
-  --muted-foreground: oklch(0.7 0.03 250);
-  --accent: oklch(0.8 0.14 210);
-  --accent-foreground: oklch(0.15 0.03 262);
+  --background: oklch(0.145 0.005 170);
+  --foreground: oklch(0.96 0.005 170);
+  --card: oklch(0.195 0.007 170);
+  --card-foreground: oklch(0.96 0.005 170);
+  --popover: oklch(0.195 0.007 170);
+  --popover-foreground: oklch(0.96 0.005 170);
+  --primary: oklch(0.83 0.15 155);
+  --primary-foreground: oklch(0.145 0.005 170);
+  --secondary: oklch(0.25 0.008 170);
+  --secondary-foreground: oklch(0.96 0.005 170);
+  --muted: oklch(0.25 0.008 170);
+  --muted-foreground: oklch(0.72 0.012 170);
+  --accent: oklch(0.78 0.12 220);
+  --accent-foreground: oklch(0.145 0.005 170);
   --destructive: oklch(0.65 0.22 25);
   --warning: oklch(0.82 0.16 80);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 14%);
-  --ring: oklch(0.78 0.18 160);
-  --glass: oklch(0.2 0.035 262 / 72%);
-  --map: oklch(0.17 0.03 262);
-  --map-road: oklch(0.27 0.035 262);
-  --map-block: oklch(0.2 0.03 262);
+  --ring: oklch(0.83 0.15 155);
+  --glass: oklch(0.195 0.007 170 / 72%);
+  --map: oklch(0.17 0.006 170);
+  --map-road: oklch(0.29 0.009 170);
+  --map-block: oklch(0.22 0.006 170);
   --map-water: oklch(0.22 0.05 235);
 }
 
@@ -109,7 +110,7 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
   }
-  h1, h2, h3, h4 { font-family: var(--font-display); letter-spacing: -0.02em; }
+  h1, h2, h3, h4 { font-family: var(--font-display); letter-spacing: 0; }
 }
 
 @utility glass {
@@ -138,3 +139,11 @@
 @utility animate-dash { animation: dash 1.2s linear infinite; }
 @utility animate-radar { animation: radar 3s linear infinite; }
 @utility animate-slide-up { animation: slide-up 400ms cubic-bezier(.2,.8,.2,1) both; }
+
+.ridey-marker { display:grid; place-items:center; width:30px; height:30px; border-radius:8px; font-size:18px; background:var(--card);color:var(--foreground);border:2px solid var(--border);box-shadow:var(--glow-primary);cursor:pointer; }
+.map-user { background:var(--accent);color:var(--accent-foreground);width:22px;height:22px;border-radius:50%;border-color:var(--card); }
+.map-active-car,.map-destination {background:var(--primary);color:var(--primary-foreground);}
+.maplibregl-popup-content {background:var(--card);color:var(--foreground);border-radius:8px;}
+.google-auth {--google-bg:#fff;--google-border:#747775;--google-text:#1f1f1f;background:var(--google-bg);border-color:var(--google-border);color:var(--google-text);}
+.dark .google-auth {--google-bg:#131314;--google-border:#8e918f;--google-text:#e3e3e3;}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;}}

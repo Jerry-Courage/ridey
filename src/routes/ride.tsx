@@ -14,9 +14,9 @@ import type { TierId } from "@/lib/types";
 export const Route = createFileRoute("/ride")({
   head: () => ({
     meta: [
-      { title: "Choose your ride — VelaAI fare forecaster" },
+      { title: "Choose your ride — Ridey fare forecaster" },
       { name: "description", content: "Compare tiers with transparent price breakdowns and an AI fare forecast for the next 45 minutes." },
-      { property: "og:title", content: "Choose your ride — VelaAI" },
+      { property: "og:title", content: "Choose your ride — Ridey" },
       { property: "og:description", content: "Transparent fares, AI price forecasting and Smart Lock." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -61,8 +61,8 @@ function RidePage() {
           const active = t.id === tier;
           return (
             <button key={t.id} onClick={() => { setTier(t.id); setLockedPrice(null); }}
-              className={cn("tactile flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-colors", active ? "border-primary bg-primary/10" : "bg-background/40")}>
-              <span className={cn("grid h-11 w-11 place-items-center rounded-xl", active ? "bg-brand text-primary-foreground" : "bg-muted text-accent")}><Icon className="h-5 w-5" /></span>
+              className={cn("tactile flex w-full items-center gap-3 rounded-lg border p-3 text-left transition-colors", active ? "border-primary bg-primary/10" : "bg-background/40")}>
+              <span className={cn("grid h-11 w-11 place-items-center rounded-lg", active ? "bg-brand text-primary-foreground" : "bg-muted text-accent")}><Icon className="h-5 w-5" /></span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2 font-display text-sm font-semibold">{t.name}{t.ev && <span className="rounded bg-primary/15 px-1.5 text-[10px] text-primary">EV</span>}</span>
                 <span className="block truncate text-xs text-muted-foreground">{t.etaMin} min · {t.seats} seats · {t.tagline}</span>
@@ -115,11 +115,11 @@ function RidePage() {
           </ResponsiveContainer>
         </div>
         <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
-          <div className="rounded-xl bg-primary/10 p-2.5"><Timer className="mb-1 h-4 w-4 text-primary" />Wait {best.minute} min to save <b>${save.toFixed(2)}</b></div>
-          <div className="rounded-xl bg-accent/10 p-2.5"><Footprints className="mb-1 h-4 w-4 text-accent" />Walk 2 blocks to Valencia to save <b>$3.40</b></div>
+          <div className="rounded-lg bg-primary/10 p-2.5"><Timer className="mb-1 h-4 w-4 text-primary" />Wait {best.minute} min to save <b>${save.toFixed(2)}</b></div>
+          <div className="rounded-lg bg-accent/10 p-2.5"><Footprints className="mb-1 h-4 w-4 text-accent" />Walk 2 blocks to Valencia to save <b>$3.40</b></div>
         </div>
         <button onClick={() => { setLockedPrice(fare.total); toast.success(`Price locked at $${fare.total.toFixed(2)} for 15 min`); }}
-          className={cn("tactile mt-3 flex w-full items-center justify-center gap-2 rounded-xl border py-2.5 text-sm font-semibold", lockedPrice ? "border-primary text-primary" : "")}>
+          className={cn("tactile mt-3 flex w-full items-center justify-center gap-2 rounded-lg border py-2.5 text-sm font-semibold", lockedPrice ? "border-primary text-primary" : "")}>
           <Lock className="h-4 w-4" /> {lockedPrice ? `Smart Lock active · $${lockedPrice.toFixed(2)}` : "Smart Lock this price for 15 min"}
         </button>
       </Panel>
@@ -129,14 +129,14 @@ function RidePage() {
         <div className="mt-3 grid grid-cols-3 gap-2">
           {([["quiet", "Quiet", VolumeX], ["luggage", "Luggage", Luggage], ["pet", "Pet", PawPrint]] as const).map(([k, l, Icon]) => (
             <button key={k} onClick={() => setPrefs({ ...prefs, [k]: !prefs[k] })}
-              className={cn("tactile flex flex-col items-center gap-1 rounded-xl border py-3 text-xs font-semibold", prefs[k] ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground")}>
+              className={cn("tactile flex flex-col items-center gap-1 rounded-lg border py-3 text-xs font-semibold", prefs[k] ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground")}>
               <Icon className="h-4 w-4" />{l}
             </button>
           ))}
         </div>
         <div className="mt-3 flex items-center gap-2">
           <Thermometer className="h-4 w-4 text-muted-foreground" />
-          <div className="grid flex-1 grid-cols-3 rounded-xl bg-muted p-1 text-xs font-semibold">
+          <div className="grid flex-1 grid-cols-3 rounded-lg bg-muted p-1 text-xs font-semibold">
             {(["cool", "neutral", "warm"] as const).map((t) => (
               <button key={t} onClick={() => setPrefs({ ...prefs, temperature: t })} className={cn("rounded-lg py-1.5 capitalize", prefs.temperature === t ? "bg-card shadow" : "text-muted-foreground")}>{t}</button>
             ))}

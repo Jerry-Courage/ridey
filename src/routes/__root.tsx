@@ -12,6 +12,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { AccountProvider } from "@/context/account-context";
 import { RideProvider } from "@/context/ride-context";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -83,10 +84,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "VelaAI — AI ride-hailing" },
+      { title: "Ridey — AI ride-hailing" },
       { name: "description", content: "Next-gen ride-hailing with an AI copilot, fare forecasting and safety sentinel." },
       { name: "author", content: "Lovable" },
-      { property: "og:title", content: "VelaAI — AI ride-hailing" },
+      { property: "og:title", content: "Ridey — AI ride-hailing" },
       { property: "og:description", content: "Next-gen ride-hailing with an AI copilot, fare forecasting and safety sentinel." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -127,10 +128,10 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <RideProvider>
+      <AccountProvider><RideProvider>
         <Outlet />
         <Toaster />
-      </RideProvider>
+      </RideProvider></AccountProvider>
     </QueryClientProvider>
   );
 }
