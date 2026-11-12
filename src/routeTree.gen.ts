@@ -10,20 +10,76 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
+import { Route as AuthRouteImport } from './routes/auth'
 import { Route as DriverRouteImport } from './routes/driver'
+import { Route as DriverLoginRouteImport } from './routes/driver-login'
+import { Route as DriverOnboardingRouteImport } from './routes/driver-onboarding'
+import { Route as DriverSignupRouteImport } from './routes/driver-signup'
+import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as PickupRouteImport } from './routes/pickup'
 import { Route as ReceiptRouteImport } from './routes/receipt'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as RideRouteImport } from './routes/ride'
+import { Route as SignupRouteImport } from './routes/signup'
 import { Route as TripRouteImport } from './routes/trip'
+import { Route as AuthenticatedAccountRouteImport } from './routes/_authenticated/account'
+import { Route as AuthenticatedActivityRouteImport } from './routes/_authenticated/activity'
+import { Route as AuthenticatedHelpRouteImport } from './routes/_authenticated/help'
+import { Route as AuthenticatedSavedPlacesRouteImport } from './routes/_authenticated/saved-places'
+import { Route as AuthenticatedScheduleRouteImport } from './routes/_authenticated/schedule'
+import { Route as AuthenticatedVehicleRouteImport } from './routes/_authenticated/vehicle'
+import { Route as AuthenticatedWalletRouteImport } from './routes/_authenticated/wallet'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
+  id: '/_authenticated',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthRoute = AuthRouteImport.update({
+  id: '/auth',
+  path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DriverRoute = DriverRouteImport.update({
   id: '/driver',
   path: '/driver',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DriverLoginRoute = DriverLoginRouteImport.update({
+  id: '/driver-login',
+  path: '/driver-login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DriverOnboardingRoute = DriverOnboardingRouteImport.update({
+  id: '/driver-onboarding',
+  path: '/driver-onboarding',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DriverSignupRoute = DriverSignupRouteImport.update({
+  id: '/driver-signup',
+  path: '/driver-signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
+  id: '/forgot-password',
+  path: '/forgot-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnboardingRoute = OnboardingRouteImport.update({
+  id: '/onboarding',
+  path: '/onboarding',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PickupRoute = PickupRouteImport.update({
@@ -36,9 +92,19 @@ const ReceiptRoute = ReceiptRouteImport.update({
   path: '/receipt',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RideRoute = RideRouteImport.update({
   id: '/ride',
   path: '/ride',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignupRoute = SignupRouteImport.update({
+  id: '/signup',
+  path: '/signup',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TripRoute = TripRouteImport.update({
@@ -46,46 +112,209 @@ const TripRoute = TripRouteImport.update({
   path: '/trip',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedAccountRoute = AuthenticatedAccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedActivityRoute = AuthenticatedActivityRouteImport.update({
+  id: '/activity',
+  path: '/activity',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedHelpRoute = AuthenticatedHelpRouteImport.update({
+  id: '/help',
+  path: '/help',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedSavedPlacesRoute =
+  AuthenticatedSavedPlacesRouteImport.update({
+    id: '/saved-places',
+    path: '/saved-places',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedScheduleRoute = AuthenticatedScheduleRouteImport.update({
+  id: '/schedule',
+  path: '/schedule',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedVehicleRoute = AuthenticatedVehicleRouteImport.update({
+  id: '/vehicle',
+  path: '/vehicle',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedWalletRoute = AuthenticatedWalletRouteImport.update({
+  id: '/wallet',
+  path: '/wallet',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/auth': typeof AuthRoute
   '/driver': typeof DriverRoute
+  '/driver-login': typeof DriverLoginRoute
+  '/driver-onboarding': typeof DriverOnboardingRoute
+  '/driver-signup': typeof DriverSignupRoute
+  '/forgot-password': typeof ForgotPasswordRoute
+  '/login': typeof LoginRoute
+  '/onboarding': typeof OnboardingRoute
   '/pickup': typeof PickupRoute
   '/receipt': typeof ReceiptRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/ride': typeof RideRoute
+  '/signup': typeof SignupRoute
   '/trip': typeof TripRoute
+  '/account': typeof AuthenticatedAccountRoute
+  '/activity': typeof AuthenticatedActivityRoute
+  '/help': typeof AuthenticatedHelpRoute
+  '/saved-places': typeof AuthenticatedSavedPlacesRoute
+  '/schedule': typeof AuthenticatedScheduleRoute
+  '/vehicle': typeof AuthenticatedVehicleRoute
+  '/wallet': typeof AuthenticatedWalletRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/auth': typeof AuthRoute
   '/driver': typeof DriverRoute
+  '/driver-login': typeof DriverLoginRoute
+  '/driver-onboarding': typeof DriverOnboardingRoute
+  '/driver-signup': typeof DriverSignupRoute
+  '/forgot-password': typeof ForgotPasswordRoute
+  '/login': typeof LoginRoute
+  '/onboarding': typeof OnboardingRoute
   '/pickup': typeof PickupRoute
   '/receipt': typeof ReceiptRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/ride': typeof RideRoute
+  '/signup': typeof SignupRoute
   '/trip': typeof TripRoute
+  '/account': typeof AuthenticatedAccountRoute
+  '/activity': typeof AuthenticatedActivityRoute
+  '/help': typeof AuthenticatedHelpRoute
+  '/saved-places': typeof AuthenticatedSavedPlacesRoute
+  '/schedule': typeof AuthenticatedScheduleRoute
+  '/vehicle': typeof AuthenticatedVehicleRoute
+  '/wallet': typeof AuthenticatedWalletRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
+  '/auth': typeof AuthRoute
   '/driver': typeof DriverRoute
+  '/driver-login': typeof DriverLoginRoute
+  '/driver-onboarding': typeof DriverOnboardingRoute
+  '/driver-signup': typeof DriverSignupRoute
+  '/forgot-password': typeof ForgotPasswordRoute
+  '/login': typeof LoginRoute
+  '/onboarding': typeof OnboardingRoute
   '/pickup': typeof PickupRoute
   '/receipt': typeof ReceiptRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/ride': typeof RideRoute
+  '/signup': typeof SignupRoute
   '/trip': typeof TripRoute
+  '/_authenticated/account': typeof AuthenticatedAccountRoute
+  '/_authenticated/activity': typeof AuthenticatedActivityRoute
+  '/_authenticated/help': typeof AuthenticatedHelpRoute
+  '/_authenticated/saved-places': typeof AuthenticatedSavedPlacesRoute
+  '/_authenticated/schedule': typeof AuthenticatedScheduleRoute
+  '/_authenticated/vehicle': typeof AuthenticatedVehicleRoute
+  '/_authenticated/wallet': typeof AuthenticatedWalletRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/driver' | '/pickup' | '/receipt' | '/ride' | '/trip'
+  fullPaths:
+    | '/'
+    | '/auth'
+    | '/driver'
+    | '/driver-login'
+    | '/driver-onboarding'
+    | '/driver-signup'
+    | '/forgot-password'
+    | '/login'
+    | '/onboarding'
+    | '/pickup'
+    | '/receipt'
+    | '/reset-password'
+    | '/ride'
+    | '/signup'
+    | '/trip'
+    | '/account'
+    | '/activity'
+    | '/help'
+    | '/saved-places'
+    | '/schedule'
+    | '/vehicle'
+    | '/wallet'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/driver' | '/pickup' | '/receipt' | '/ride' | '/trip'
-  id: '__root__' | '/' | '/driver' | '/pickup' | '/receipt' | '/ride' | '/trip'
+  to:
+    | '/'
+    | '/auth'
+    | '/driver'
+    | '/driver-login'
+    | '/driver-onboarding'
+    | '/driver-signup'
+    | '/forgot-password'
+    | '/login'
+    | '/onboarding'
+    | '/pickup'
+    | '/receipt'
+    | '/reset-password'
+    | '/ride'
+    | '/signup'
+    | '/trip'
+    | '/account'
+    | '/activity'
+    | '/help'
+    | '/saved-places'
+    | '/schedule'
+    | '/vehicle'
+    | '/wallet'
+  id:
+    | '__root__'
+    | '/'
+    | '/_authenticated'
+    | '/auth'
+    | '/driver'
+    | '/driver-login'
+    | '/driver-onboarding'
+    | '/driver-signup'
+    | '/forgot-password'
+    | '/login'
+    | '/onboarding'
+    | '/pickup'
+    | '/receipt'
+    | '/reset-password'
+    | '/ride'
+    | '/signup'
+    | '/trip'
+    | '/_authenticated/account'
+    | '/_authenticated/activity'
+    | '/_authenticated/help'
+    | '/_authenticated/saved-places'
+    | '/_authenticated/schedule'
+    | '/_authenticated/vehicle'
+    | '/_authenticated/wallet'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
+  AuthRoute: typeof AuthRoute
   DriverRoute: typeof DriverRoute
+  DriverLoginRoute: typeof DriverLoginRoute
+  DriverOnboardingRoute: typeof DriverOnboardingRoute
+  DriverSignupRoute: typeof DriverSignupRoute
+  ForgotPasswordRoute: typeof ForgotPasswordRoute
+  LoginRoute: typeof LoginRoute
+  OnboardingRoute: typeof OnboardingRoute
   PickupRoute: typeof PickupRoute
   ReceiptRoute: typeof ReceiptRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
   RideRoute: typeof RideRoute
+  SignupRoute: typeof SignupRoute
   TripRoute: typeof TripRoute
 }
 
@@ -98,11 +327,67 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authenticated': {
+      id: '/_authenticated'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AuthenticatedRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth': {
+      id: '/auth'
+      path: '/auth'
+      fullPath: '/auth'
+      preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/driver': {
       id: '/driver'
       path: '/driver'
       fullPath: '/driver'
       preLoaderRoute: typeof DriverRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/driver-login': {
+      id: '/driver-login'
+      path: '/driver-login'
+      fullPath: '/driver-login'
+      preLoaderRoute: typeof DriverLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/driver-onboarding': {
+      id: '/driver-onboarding'
+      path: '/driver-onboarding'
+      fullPath: '/driver-onboarding'
+      preLoaderRoute: typeof DriverOnboardingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/driver-signup': {
+      id: '/driver-signup'
+      path: '/driver-signup'
+      fullPath: '/driver-signup'
+      preLoaderRoute: typeof DriverSignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/forgot-password': {
+      id: '/forgot-password'
+      path: '/forgot-password'
+      fullPath: '/forgot-password'
+      preLoaderRoute: typeof ForgotPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/onboarding': {
+      id: '/onboarding'
+      path: '/onboarding'
+      fullPath: '/onboarding'
+      preLoaderRoute: typeof OnboardingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/pickup': {
@@ -119,11 +404,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ReceiptRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/ride': {
       id: '/ride'
       path: '/ride'
       fullPath: '/ride'
       preLoaderRoute: typeof RideRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/signup': {
+      id: '/signup'
+      path: '/signup'
+      fullPath: '/signup'
+      preLoaderRoute: typeof SignupRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/trip': {
@@ -133,15 +432,97 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TripRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authenticated/account': {
+      id: '/_authenticated/account'
+      path: '/account'
+      fullPath: '/account'
+      preLoaderRoute: typeof AuthenticatedAccountRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/activity': {
+      id: '/_authenticated/activity'
+      path: '/activity'
+      fullPath: '/activity'
+      preLoaderRoute: typeof AuthenticatedActivityRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/help': {
+      id: '/_authenticated/help'
+      path: '/help'
+      fullPath: '/help'
+      preLoaderRoute: typeof AuthenticatedHelpRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/saved-places': {
+      id: '/_authenticated/saved-places'
+      path: '/saved-places'
+      fullPath: '/saved-places'
+      preLoaderRoute: typeof AuthenticatedSavedPlacesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/schedule': {
+      id: '/_authenticated/schedule'
+      path: '/schedule'
+      fullPath: '/schedule'
+      preLoaderRoute: typeof AuthenticatedScheduleRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/vehicle': {
+      id: '/_authenticated/vehicle'
+      path: '/vehicle'
+      fullPath: '/vehicle'
+      preLoaderRoute: typeof AuthenticatedVehicleRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/wallet': {
+      id: '/_authenticated/wallet'
+      path: '/wallet'
+      fullPath: '/wallet'
+      preLoaderRoute: typeof AuthenticatedWalletRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
   }
 }
 
+interface AuthenticatedRouteRouteChildren {
+  AuthenticatedAccountRoute: typeof AuthenticatedAccountRoute
+  AuthenticatedActivityRoute: typeof AuthenticatedActivityRoute
+  AuthenticatedHelpRoute: typeof AuthenticatedHelpRoute
+  AuthenticatedSavedPlacesRoute: typeof AuthenticatedSavedPlacesRoute
+  AuthenticatedScheduleRoute: typeof AuthenticatedScheduleRoute
+  AuthenticatedVehicleRoute: typeof AuthenticatedVehicleRoute
+  AuthenticatedWalletRoute: typeof AuthenticatedWalletRoute
+}
+
+const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedAccountRoute: AuthenticatedAccountRoute,
+  AuthenticatedActivityRoute: AuthenticatedActivityRoute,
+  AuthenticatedHelpRoute: AuthenticatedHelpRoute,
+  AuthenticatedSavedPlacesRoute: AuthenticatedSavedPlacesRoute,
+  AuthenticatedScheduleRoute: AuthenticatedScheduleRoute,
+  AuthenticatedVehicleRoute: AuthenticatedVehicleRoute,
+  AuthenticatedWalletRoute: AuthenticatedWalletRoute,
+}
+
+const AuthenticatedRouteRouteWithChildren =
+  AuthenticatedRouteRoute._addFileChildren(AuthenticatedRouteRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
+  AuthRoute: AuthRoute,
   DriverRoute: DriverRoute,
+  DriverLoginRoute: DriverLoginRoute,
+  DriverOnboardingRoute: DriverOnboardingRoute,
+  DriverSignupRoute: DriverSignupRoute,
+  ForgotPasswordRoute: ForgotPasswordRoute,
+  LoginRoute: LoginRoute,
+  OnboardingRoute: OnboardingRoute,
   PickupRoute: PickupRoute,
   ReceiptRoute: ReceiptRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
   RideRoute: RideRoute,
+  SignupRoute: SignupRoute,
   TripRoute: TripRoute,
 }
 export const routeTree = rootRouteImport
