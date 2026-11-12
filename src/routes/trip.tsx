@@ -12,9 +12,9 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/trip")({
   head: () => ({
     meta: [
-      { title: "On trip — VelaAI Safety Sentinel" },
+      { title: "On trip — Ridey Safety Sentinel" },
       { name: "description", content: "Live turn-by-turn progress with AI anomaly detection, silent check-ins and one-tap trip sharing." },
-      { property: "og:title", content: "On trip — VelaAI" },
+      { property: "og:title", content: "On trip — Ridey" },
       { property: "og:description", content: "Active ride HUD with AI Safety Sentinel." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -38,8 +38,8 @@ function TripPage() {
 
   return (
     <AppShell map={<MockMap route={ROUTE} progress={p} destination={ROUTE[ROUTE.length - 1]}>
-      <div className="glass absolute left-3 right-3 top-16 flex items-center gap-3 rounded-2xl p-3 lg:right-auto lg:w-96">
-        <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary text-primary-foreground"><ArrowUp className="h-5 w-5" /></span>
+      <div className="glass absolute left-3 right-3 top-16 flex items-center gap-3 rounded-lg p-3 lg:right-auto lg:w-96">
+        <span className="grid h-10 w-10 place-items-center rounded-lg bg-primary text-primary-foreground"><ArrowUp className="h-5 w-5" /></span>
         <div><div className="font-display text-sm font-semibold">{step.instruction}</div><div className="text-xs text-muted-foreground">{step.distance}</div></div>
       </div>
     </MockMap>}>
@@ -56,17 +56,17 @@ function TripPage() {
         </div>
         <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
           {[["Route", "On path", "99%"], ["Speed", "Normal", "28 mph"], ["Stops", "Expected", "0 anomalies"]].map(([k, v, m]) => (
-            <div key={k} className="rounded-xl bg-primary/10 p-2"><CheckCircle2 className="mx-auto h-4 w-4 text-primary" /><div className="mt-1 font-semibold">{k}</div><div className="text-muted-foreground">{v}</div><div className="text-[10px] text-muted-foreground">{m}</div></div>
+            <div key={k} className="rounded-lg bg-primary/10 p-2"><CheckCircle2 className="mx-auto h-4 w-4 text-primary" /><div className="mt-1 font-semibold">{k}</div><div className="text-muted-foreground">{v}</div><div className="text-[10px] text-muted-foreground">{m}</div></div>
           ))}
         </div>
         <div className="mt-3 flex items-center gap-2 text-[11px] text-muted-foreground"><Activity className="h-3.5 w-3.5 text-accent" />Route deviation &gt; 400 m or unusual stop triggers a silent check-in.</div>
         <div className="mt-3 grid grid-cols-2 gap-2">
-          <button onClick={() => { setShared(true); toast.success("Live trip shared with Mom & Alex"); }} className={cn("tactile flex items-center justify-center gap-2 rounded-xl border py-2.5 text-sm font-semibold", shared && "border-accent text-accent")}><Share2 className="h-4 w-4" />{shared ? "Sharing live" : "Share trip"}</button>
-          <button onClick={() => setCheckin(true)} className="tactile flex items-center justify-center gap-2 rounded-xl border py-2.5 text-sm font-semibold"><BellRing className="h-4 w-4" />Silent check-in</button>
+          <button onClick={() => { setShared(true); toast.success("Live trip shared with Mom & Alex"); }} className={cn("tactile flex items-center justify-center gap-2 rounded-lg border py-2.5 text-sm font-semibold", shared && "border-accent text-accent")}><Share2 className="h-4 w-4" />{shared ? "Sharing live" : "Share trip"}</button>
+          <button onClick={() => setCheckin(true)} className="tactile flex items-center justify-center gap-2 rounded-lg border py-2.5 text-sm font-semibold"><BellRing className="h-4 w-4" />Silent check-in</button>
         </div>
-        <button onClick={() => toast.error("Emergency services & trusted contacts alerted (demo)")} className="tactile mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-destructive/15 py-2.5 text-sm font-bold text-destructive"><Siren className="h-4 w-4" />Hold for emergency</button>
+        <button onClick={() => toast.error("Emergency services & trusted contacts alerted (demo)")} className="tactile mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-destructive/15 py-2.5 text-sm font-bold text-destructive"><Siren className="h-4 w-4" />Hold for emergency</button>
         {checkin && (
-          <div className="mt-3 animate-slide-up rounded-xl bg-muted p-3 text-sm">
+          <div className="mt-3 animate-slide-up rounded-lg bg-muted p-3 text-sm">
             <p className="font-semibold">Discreet check-in: are you okay?</p>
             <div className="mt-2 flex gap-2">
               <button onClick={() => { setCheckin(false); toast("Thanks — Sentinel stays on"); }} className="flex-1 rounded-lg bg-primary py-2 text-xs font-bold text-primary-foreground">I'm fine</button>

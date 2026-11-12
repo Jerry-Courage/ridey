@@ -11,9 +11,9 @@ import type { LatLng } from "@/lib/types";
 export const Route = createFileRoute("/pickup")({
   head: () => ({
     meta: [
-      { title: "Smart curb pickup — VelaAI" },
+      { title: "Smart curb pickup — Ridey" },
       { name: "description", content: "Walk to the optimal curb zone while your driver approaches. Live ETA and approach radar." },
-      { property: "og:title", content: "Smart curb pickup — VelaAI" },
+      { property: "og:title", content: "Smart curb pickup — Ridey" },
       { property: "og:description", content: "No more 5-minute pickup dance." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

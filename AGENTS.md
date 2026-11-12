@@ -31,4 +31,8 @@ use the editor.
 
 - Mock data lives in src/lib/mock-data.ts and all data access goes through async functions in src/services/api.ts so a backend can replace them without touching screens.
 - Shared ride state lives in RideProvider (src/context/ride-context.tsx) mounted in __root so it persists across screen routes.
-- The map is a stylized SVG mock (src/components/app/MockMap.tsx) using 0-100 coordinates; swap for a real map library behind the same props.
+- The map uses dynamically imported MapLibre with CARTO styles; normalized ride coordinates are converted centrally to geographic coordinates to preserve screen props.
+
+- Account pages live under the authenticated layout; public ride screens remain explorable demos so no session is required to inspect the ride experience.
+- Account data uses owner-scoped Cloud policies and account-api services; driver enrollment adds only a non-privileged driver role, never verification or admin privileges.
+- AccountProvider owns the single auth subscriber so header state and router caches stay synchronized.

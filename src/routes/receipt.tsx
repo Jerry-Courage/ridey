@@ -12,9 +12,9 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/receipt")({
   head: () => ({
     meta: [
-      { title: "Trip receipt — VelaAI" },
+      { title: "Trip receipt — Ridey" },
       { name: "description", content: "Honest receipt showing exact driver payout vs platform fee, tipping and AI feedback." },
-      { property: "og:title", content: "Trip receipt — VelaAI" },
+      { property: "og:title", content: "Trip receipt — Ridey" },
       { property: "og:description", content: "See exactly where every dollar went." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -65,8 +65,8 @@ function ReceiptPage() {
       <Panel className="mt-3">
         <h2 className="font-display text-sm font-semibold">Tip {name}</h2>
         <div className="mt-3 grid grid-cols-5 gap-2">
-          {TIPS.map((t) => <button key={t} onClick={() => { setTip(t); setCustom(""); }} className={cn("tactile rounded-xl border py-2.5 text-sm font-semibold", !custom && tip === t && "border-primary bg-primary/10 text-primary")}>{t ? `$${t}` : "None"}</button>)}
-          <input inputMode="decimal" value={custom} onChange={(e) => setCustom(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="$ …" className={cn("w-full rounded-xl border bg-transparent px-2 text-center text-sm outline-none", custom && "border-primary")} />
+          {TIPS.map((t) => <button key={t} onClick={() => { setTip(t); setCustom(""); }} className={cn("tactile rounded-lg border py-2.5 text-sm font-semibold", !custom && tip === t && "border-primary bg-primary/10 text-primary")}>{t ? `$${t}` : "None"}</button>)}
+          <input inputMode="decimal" value={custom} onChange={(e) => setCustom(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="$ …" className={cn("w-full rounded-lg border bg-transparent px-2 text-center text-sm outline-none", custom && "border-primary")} />
         </div>
       </Panel>
 
@@ -76,10 +76,10 @@ function ReceiptPage() {
           <div className="flex">{[1, 2, 3, 4, 5].map((n) => <button key={n} aria-label={`${n} stars`} onClick={() => setRating(n)}><Star className={cn("h-5 w-5", n <= rating ? "fill-warning text-warning" : "text-muted-foreground")} /></button>)}</div>
         </div>
         <div className="mt-3 flex gap-2">
-          <textarea value={fb} onChange={(e) => setFb(e.target.value)} rows={2} placeholder="Say anything — AI will tag it for you" className="flex-1 resize-none rounded-xl border bg-transparent p-2 text-sm outline-none" />
+          <textarea value={fb} onChange={(e) => setFb(e.target.value)} rows={2} placeholder="Say anything — AI will tag it for you" className="flex-1 resize-none rounded-lg border bg-transparent p-2 text-sm outline-none" />
           <div className="flex flex-col gap-2">
-            <button aria-label="Record" onClick={record} className={cn("tactile grid h-9 w-9 place-items-center rounded-xl", rec ? "bg-destructive text-destructive-foreground animate-pulse" : "bg-muted")}><Mic className="h-4 w-4" /></button>
-            <button aria-label="Analyze" onClick={() => analyze()} className="tactile grid h-9 w-9 place-items-center rounded-xl bg-accent text-accent-foreground">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}</button>
+            <button aria-label="Record" onClick={record} className={cn("tactile grid h-9 w-9 place-items-center rounded-lg", rec ? "bg-destructive text-destructive-foreground animate-pulse" : "bg-muted")}><Mic className="h-4 w-4" /></button>
+            <button aria-label="Analyze" onClick={() => analyze()} className="tactile grid h-9 w-9 place-items-center rounded-lg bg-accent text-accent-foreground">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}</button>
           </div>
         </div>
         {rec && <p className="mt-2 text-xs text-destructive">Listening & transcribing…</p>}
