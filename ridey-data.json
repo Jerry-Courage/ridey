@@ -1,0 +1,39 @@
+{
+  "users": [
+    {
+      "id": "ac067209-b33d-4da2-a1f2-2df4113900ae",
+      "email": "osgoodbb123@gmail.com",
+      "password_hash": "$2b$10$KGdebwjYS/f9GOSk/31u7eUem8EFFPXhuzgXvAHfO0BQp2Te4Uss.",
+      "display_name": "Osgood Blessing"
+    },
+    {
+      "id": "38b4e2e0-afff-4e81-8a99-8a4488edab6b",
+      "email": "ridey@gmail.com",
+      "password_hash": "$2b$10$g2FMqCGeJJ92b3r8W9PDH.rLIz3THavKGcPEKSowP98E9J7dHN2gm",
+      "display_name": "Ridey 1"
+    },
+    {
+      "id": "69a36caa-2554-4e08-9d1f-4268d56f550b",
+      "email": "driver@gmail.com",
+      "password_hash": "$2b$10$3/j96YcB0wT4R.2paIsoOevjC5TfyjQmjHf9SjblnD/dS3zCJJl5G",
+      "display_name": "Osgood Blessing",
+      "is_driver": false
+    },
+    {
+      "id": "e7b37af5-57e6-420b-bf30-00750d1a8e38",
+      "email": "drive@gmail.com",
+      "password_hash": "$2b$10$n/6XLgxgPqZj/SYdxOoepuENVJ7kk3eL6yn4oSye7djoDRfrIR1ay",
+      "display_name": "Osgood Bb",
+      "is_driver": false
+    },
+    {
+      "id": "545e4c77-edf7-449c-a0de-8952ae415143",
+      "email": "jerry@gmail.com",
+      "password_hash": "$2b$10$Xa40qLtdjCNN9bkckdln2encODCiqAmpBWO5LKS/8YJOuYukNGzqG",
+      "display_name": "Jerry",
+      "is_driver": true
+    }
+  ],
+  "trips": [],
+  "records": []
+}

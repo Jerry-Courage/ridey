@@ -1,26 +1,48 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { useRouter } from '@tanstack/react-router';
-import type { User } from '@supabase/supabase-js';
-import { supabase } from '@/integrations/supabase/client';
-const AccountContext = createContext<{ user: User | null; ready: boolean }>({ user: null, ready: false });
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { useRouter } from "@tanstack/react-router";
+import { getStoredUser } from "@/lib/local-auth";
+import type { LocalUser } from "@/lib/local-auth";
+
+const AccountContext = createContext<{ user: LocalUser | null; ready: boolean }>({
+  user: null,
+  ready: false,
+});
 export function AccountProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<LocalUser | null>(null);
   const [ready, setReady] = useState(false);
   const router = useRouter();
-  const queryClient = useQueryClient();
+
   useEffect(() => {
     let active = true;
-    supabase.auth.getUser().then(({ data }) => { if (active) { setUser(data.user); setReady(true); } });
-    const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      setUser(session?.user ?? null); setReady(true);
-      if (['SIGNED_IN', 'SIGNED_OUT', 'USER_UPDATED'].includes(event)) {
-        void router.invalidate();
-        if (event !== 'SIGNED_OUT') void queryClient.invalidateQueries();
+    const read = () => {
+      if (active) {
+        setUser(getStoredUser());
+        setReady(true);
       }
-    });
-    return () => { active = false; data.subscription.unsubscribe(); };
-  }, [router, queryClient]);
+    };
+    read();
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== "ridey_user" && e.key !== "ridey_token") return;
+      read();
+      void router.invalidate();
+    };
+    const onAuth = () => {
+      read();
+      void router.invalidate();
+    };
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("ridey-auth", onAuth);
+
+    return () => {
+      active = false;
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("ridey-auth", onAuth);
+    };
+  }, [router]);
+
   return <AccountContext.Provider value={{ user, ready }}>{children}</AccountContext.Provider>;
 }
-export function useAccount() { return useContext(AccountContext); }
+export function useAccount() {
+  return useContext(AccountContext);
+}

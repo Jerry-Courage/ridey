@@ -15,4 +15,13 @@ export default defineConfig({
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  // MapLibre computes its Web Worker URL from import.meta.url. Pre-bundling
+  // rewrites that to /node_modules/.vite/deps/ where the sibling worker
+  // doesn't exist (404) and the map renders blank. Serving the real ESM dist
+  // keeps the worker next to the entry so it loads correctly.
+    // MapLibre computes its Web Worker URL from import.meta.url. Pre-bundling
+  // rewrites that to /node_modules/.vite/deps/ where the sibling worker
+  // doesn't exist (404) and the map renders blank. Serving the real ESM dist
+  // keeps the worker next to the entry so it loads correctly.
+  vite: { optimizeDeps: { exclude: ["maplibre-gl"] } },
 });

@@ -1,31 +1,398 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from '@tanstack/react-router';
-import { ArrowRight, ArrowLeft, Check, Car, ShieldCheck, Eye, EyeOff } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Brand } from '@/components/app/AppShell';
-import { useAccount } from '@/context/account-context';
-import { supabase } from '@/integrations/supabase/client';
-import { lovable } from '@/integrations/lovable/index';
-import city from '@/assets/ridey-city.jpg';
-import '@lovable.dev/cloud-auth-js/styles.css';
-export function AuthPage({driver=false,signup=false,recovery=false,forgot=false}:{driver?:boolean;signup?:boolean;recovery?:boolean;forgot?:boolean}){
-  const nav=useNavigate(); const {user,ready}=useAccount();const [name,setName]=useState('');const [email,setEmail]=useState('');const [password,setPassword]=useState('');const [show,setShow]=useState(false);const [busy,setBusy]=useState(false);const [message,setMessage]=useState('');const [error,setError]=useState('');const [validRecovery,setValidRecovery]=useState(false);
-  useEffect(()=>{if(recovery)setValidRecovery(window.location.hash.includes('type=recovery'));},[recovery]);
-  useEffect(()=>{if(ready&&user&&!recovery&&!forgot&&!signup){void nav({to:driver?'/driver':'/'});}},[user,ready,recovery,forgot,signup,driver,nav]);
-  async function submit(e:FormEvent){e.preventDefault();setBusy(true);setError('');try{
-    if(recovery){if(!validRecovery)throw new Error('Open the password reset link from your email.');const {error}=await supabase.auth.updateUser({password});if(error)throw error;setMessage('Password updated. You can now log in.');}
-    else if(forgot){const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:`${window.location.origin}/reset-password`});if(error)throw error;setMessage('Check your email for a password reset link.');}
-    else if(signup){const {data,error}=await supabase.auth.signUp({email,password,options:{data:{display_name:name},emailRedirectTo:window.location.origin}});if(error)throw error;if(data.session){if(driver){const {error}=await supabase.rpc('enroll_driver');if(error)throw error;}void nav({to:driver?'/vehicle':'/'});}else setMessage('Check your email to confirm your account, then log in.');}
-    else{const {error}=await supabase.auth.signInWithPassword({email,password});if(error)throw error;if(driver){const {error}=await supabase.rpc('enroll_driver');if(error)throw error;}void nav({to:driver?'/driver':'/'});}
-  }catch(e){setError(e instanceof Error?e.message:'Please try again.');}finally{setBusy(false);}}
-  async function social(provider:'google'|'lovable'){setError('');sessionStorage.setItem('ridey-entry',driver?'driver':'rider');const result=await lovable.auth.signInWithOAuth(provider,{redirect_uri:window.location.origin});if(result.error){setError(result.error.message);return;}if(!result.redirected){if(driver)await supabase.rpc('enroll_driver');void nav({to:driver?'/driver':'/'});}}
-  const title=recovery?'Set a new password':forgot?'Forgot your password?':signup?(driver?'Start your driving journey':'Your next ride starts here'):(driver?'Welcome back, driver':'Welcome back');
-  return <div className="entry-page min-h-dvh bg-background"><header className="flex h-[76px] items-center justify-between border-b px-6 lg:px-10"><Brand /><Button variant="ghost" asChild><Link to="/onboarding">Ride or drive <ArrowRight /></Link></Button></header><main className="mx-auto grid min-h-[calc(100dvh-76px)] max-w-6xl md:grid-cols-2">
-    <div className="hidden flex-col justify-center p-10 md:flex"><img src={city} width={1536} height={1024} className="aspect-[4/3] w-full rounded-lg object-cover" alt="Mint electric car on a San Francisco street" /><p className="mt-7 text-sm font-semibold text-primary">A BETTER WAY TO MOVE</p><h2 className="mt-3 text-3xl font-bold">{driver?'Your city. Your schedule.':'Good things are a ride away.'}</h2><p className="mt-3 max-w-sm text-muted-foreground">{driver?'More independence. Clearer earnings. A little more freedom.':'Across town or off to somewhere new. Make every journey yours.'}</p></div>
-    <div className="flex flex-col justify-center px-6 py-10 md:px-12"><div className="mb-7 flex items-center gap-2 text-sm text-primary"><Car className="h-4 w-4" />{driver?'DRIVER ACCOUNT':'RIDER ACCOUNT'}</div><h1 className="text-3xl font-bold">{title}</h1><p className="mt-2 text-sm text-muted-foreground">{signup?'Make yourself at home with Ridey.':recovery?'Choose a secure password for your account.':forgot?'We’ll send you a link to get back in.':'Your city is waiting. Let’s get you moving.'}</p>
-    {message?<div className="mt-8 rounded-lg border border-primary/40 p-5"><Check className="mb-3 text-primary" /><p>{message}</p><Button className="mt-4" asChild><Link to={driver?'/driver-login':'/login'}>Back to log in</Link></Button></div>:<><form onSubmit={submit} className="mt-7 space-y-4">{signup&&<label className="block text-sm font-medium">Full name<Input required autoComplete="name" value={name} onChange={e=>setName(e.target.value)} className="mt-2 h-12" placeholder="Your full name" /></label>}{!recovery&&<label className="block text-sm font-medium">Email address<Input type="email" required autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} className="mt-2 h-12" placeholder="you@example.com" /></label>}{!forgot&&<label className="block text-sm font-medium">Password<div className="relative mt-2"><Input type={show?'text':'password'} required minLength={8} autoComplete={signup||recovery?'new-password':'current-password'} value={password} onChange={e=>setPassword(e.target.value)} className="h-12 pr-12" placeholder="At least 8 characters" /><Button type="button" variant="ghost" size="icon" aria-label={show?'Hide password':'Show password'} onClick={()=>setShow(!show)} className="absolute right-1 top-1.5">{show?<EyeOff />:<Eye />}</Button></div></label>}{!signup&&!recovery&&!forgot&&<div className="text-right"><Link to="/forgot-password" className="text-xs font-semibold text-primary">Forgot password?</Link></div>}{error&&<p role="alert" className="text-sm text-destructive">{error}</p>}<Button disabled={busy||(recovery&&!validRecovery)} type="submit" className="h-12 w-full">{busy?'Please wait…':recovery?'Update password':forgot?'Send reset link':signup?'Create account':'Log in'}<ArrowRight /></Button></form>
-    {!recovery&&!forgot&&<><div className="my-5 flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" />or<span className="h-px flex-1 bg-border" /></div><Button variant="outline" className="google-auth h-11 w-full" onClick={()=>social('google')}><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>Continue with Google</Button><Button className="lovable-auth-button mt-2 w-full" onClick={()=>social('lovable')}>Continue with Lovable</Button><p className="mt-6 text-center text-sm text-muted-foreground">{signup?'Already have an account?':'New to Ridey?'} <Link className="font-semibold text-primary" to={driver?(signup?'/driver-login':'/driver-signup'):(signup?'/login':'/signup')}>{signup?'Log in':'Sign up'}</Link></p></>}</>}
-    <p className="mt-8 flex items-center justify-center gap-2 text-xs text-muted-foreground"><ShieldCheck className="h-4 w-4" />Your account, securely protected.</p></div></main></div>;
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import {
+  ArrowRight,
+  ArrowLeft,
+  Check,
+  Car,
+  ShieldCheck,
+  Eye,
+  EyeOff,
+  Sparkles,
+  MapPin,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Brand } from "@/components/app/AppShell";
+import city from "@/assets/ridey-city.jpg";
+import { cn } from "@/lib/utils";
+import { signup as signupFn, login as loginFn } from "@/services/api";
+import { saveSession } from "@/lib/local-auth";
+import "@lovable.dev/cloud-auth-js/styles.css";
+
+export function AuthPage({
+  driver = false,
+  signup = false,
+  recovery = false,
+  forgot = false,
+}: {
+  driver?: boolean;
+  signup?: boolean;
+  recovery?: boolean;
+  forgot?: boolean;
+}) {
+  const nav = useNavigate();
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    // Check if user is logged in
+    const token = localStorage.getItem("ridey_token");
+    const user = localStorage.getItem("ridey_user");
+    if (token && user && !recovery && !forgot && !signup) {
+      void nav({ to: driver ? "/driver" : "/" });
+    }
+  }, [driver, nav, recovery, forgot, signup]);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const result = await (signup ? signupFn : loginFn)({
+        data: { email, password, display_name: name, is_driver: driver },
+      });
+      saveSession(result.user, result.token);
+      window.dispatchEvent(new Event("ridey-auth"));
+
+      await nav({ to: driver ? "/driver" : "/" });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const title = signup
+    ? driver
+      ? "Start your driving journey"
+      : "Your next ride starts here"
+    : driver
+      ? "Welcome back, driver"
+      : "Welcome back";
+
+  return (
+    <div className="entry-page min-h-dvh bg-background selection:bg-primary/30">
+      <header className="flex h-[76px] items-center justify-between px-6 lg:px-10 bg-card/50 backdrop-blur-xl border-b border-white/5">
+        <Brand />
+        <div className="flex items-center gap-3">
+          <Button variant="ghost" className="rounded-xl font-semibold text-xs" asChild>
+            <Link to={driver ? "/login" : "/driver-login"}>
+              {driver ? "Switch to Rider Login" : "Driver Portal"}
+            </Link>
+          </Button>
+          <Button variant="ghost" className="rounded-xl font-semibold" asChild>
+            <Link to={driver ? "/driver-onboarding" : "/onboarding"}>
+              Explore <ArrowRight className="ml-2 h-4 w-4" />
+            </Link>
+          </Button>
+        </div>
+      </header>
+
+      <main className="mx-auto grid min-h-[calc(100dvh-76px)] max-w-6xl md:grid-cols-2 gap-0">
+        {/* Branding Side */}
+        <div className="hidden flex-col justify-center p-12 md:flex bg-muted/20 border-r border-white/5">
+          <div className="relative group overflow-hidden rounded-[32px] shadow-2xl shadow-black/50">
+            <img
+              src={city}
+              width={1536}
+              height={1024}
+              className="aspect-[4/3] w-full object-cover transition-transform duration-700 group-hover:scale-110"
+              alt="Ridey Experience"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
+            <div className="absolute bottom-8 left-8 right-8">
+              <span className="inline-flex items-center rounded-full glass px-3 py-1.5 text-[10px] font-bold tracking-wider uppercase text-foreground/80 mb-3">
+                <Sparkles className="w-3 h-3 text-primary mr-2" />
+                Experience better
+              </span>
+              <h2 className="text-3xl font-bold text-white leading-tight">
+                {driver ? "Your city. Your schedule." : "Good things are a ride away."}
+              </h2>
+            </div>
+          </div>
+          <p className="mt-10 text-sm font-bold tracking-[0.2em] text-primary uppercase">
+            Mission District · SF
+          </p>
+          <p className="mt-4 max-w-sm text-lg text-muted-foreground font-medium leading-relaxed">
+            {driver
+              ? "More independence. Clearer earnings. A little more freedom."
+              : "Across town or off to somewhere new. Make every journey yours."}
+          </p>
+        </div>
+
+        {/* Form Side */}
+        <div className="flex flex-col justify-center px-6 py-12 md:px-16 animate-slide-up">
+          <div className="mb-8 flex items-center gap-2.5 text-xs font-bold tracking-widest text-primary bg-primary/10 w-fit px-3 py-1.5 rounded-full uppercase">
+            <Car className="h-3.5 w-3.5" />
+            {driver ? "Driver Network" : "Rider Account"}
+          </div>
+
+          <h1 className="text-4xl font-bold tracking-tight mb-3 leading-tight">{title}</h1>
+          <p className="text-base text-muted-foreground font-medium mb-10 leading-relaxed">
+            {signup
+              ? "Make yourself at home with Ridey."
+              : "Your city is waiting. Let’s get you moving."}
+          </p>
+
+          <form onSubmit={submit} className="space-y-5">
+            {signup && (
+              <div className="space-y-2">
+                <label className="text-sm font-bold tracking-tight text-foreground ml-1">
+                  Full name
+                </label>
+                <Input
+                  required
+                  autoComplete="name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="h-14 rounded-2xl bg-muted/30 border-white/5 px-5 text-base focus:ring-2 focus:ring-primary/20"
+                  placeholder="Ridey User"
+                />
+              </div>
+            )}
+            <div className="space-y-2">
+              <label className="text-sm font-bold tracking-tight text-foreground ml-1">
+                Email address
+              </label>
+              <Input
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="h-14 rounded-2xl bg-muted/30 border-white/5 px-5 text-base focus:ring-2 focus:ring-primary/20"
+                placeholder="you@example.com"
+              />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-bold tracking-tight text-foreground ml-1">
+                Password
+              </label>
+              <div className="relative">
+                <Input
+                  type={show ? "text" : "password"}
+                  required
+                  minLength={8}
+                  autoComplete={signup ? "new-password" : "current-password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="h-14 rounded-2xl bg-muted/30 border-white/5 px-5 pr-14 text-base focus:ring-2 focus:ring-primary/20"
+                  placeholder="••••••••"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="absolute right-2 top-2 rounded-xl text-muted-foreground hover:text-foreground"
+                  onClick={() => setShow(!show)}
+                >
+                  {show ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                </Button>
+              </div>
+            </div>
+
+            {error && (
+              <div className="flex items-center gap-3 p-4 rounded-2xl bg-destructive/10 border border-destructive/20 text-destructive text-sm font-semibold animate-slide-up">
+                <div className="h-2 w-2 rounded-full bg-destructive animate-pulse shrink-0" />
+                {error}
+              </div>
+            )}
+
+            <Button
+              disabled={busy}
+              type="submit"
+              className="h-14 w-full rounded-2xl font-display font-bold text-base shadow-xl shadow-primary/20 bg-brand group"
+            >
+              {busy ? "Processing…" : signup ? "Create account" : "Log in"}
+              <ArrowRight className="ml-2 h-5 w-5 transition-transform group-hover:translate-x-1" />
+            </Button>
+          </form>
+
+          <p className="mt-10 text-center text-sm font-medium text-muted-foreground leading-relaxed">
+            {signup ? "Already have an account?" : "New to Ridey?"}
+            <Link
+              className="ml-1.5 font-bold text-primary hover:underline"
+              to={
+                driver
+                  ? signup
+                    ? "/driver-login"
+                    : "/driver-signup"
+                  : signup
+                    ? "/login"
+                    : "/signup"
+              }
+            >
+              {signup ? "Log in" : "Join now"}
+            </Link>
+          </p>
+        </div>
+      </main>
+    </div>
+  );
 }
-export function OnboardingPage({driver=false}:{driver?:boolean}){const [step,setStep]=useState(0);const content=driver?[['Drive on your terms','Choose when you drive. Make your time count.'],['Know what you earn','Clear fares and a full view of every trip.'],['Ready for the road?','Create your account and add your vehicle.']]:[['Every journey, a little better','Meet Ridey. Your everyday way to get there.'],['A ride that feels like you','Quiet trips, extra room, or an easy airport run.'],['Where will you go next?','Create your account and make your first move.']];const current=content[step]??content[0];return <div className="min-h-dvh bg-background"><header className="flex h-[76px] items-center justify-between px-6"><Brand /><Button variant="ghost" asChild><Link to="/">Explore Ridey <ArrowRight /></Link></Button></header><main className="mx-auto max-w-5xl px-6 pb-10"><div className="relative overflow-hidden rounded-lg"><img src={city} width={1536} height={1024} alt="Electric Ridey car in San Francisco" className="h-[35dvh] min-h-56 w-full object-cover md:h-[44dvh]" /></div><div className="mt-8 flex flex-wrap items-start justify-between gap-6"><div><p className="text-xs font-bold text-primary">{driver?'DRIVE WITH RIDEY':'GO WITH RIDEY'} · 0{step+1} / 03</p><h1 className="mt-3 text-3xl font-bold">{current?.[0]}</h1><p className="mt-3 text-muted-foreground">{current?.[1]}</p></div><div className="flex gap-2">{step>0&&<Button variant="outline" size="icon" aria-label="Previous" onClick={()=>setStep(step-1)}><ArrowLeft /></Button>}{step<2?<Button onClick={()=>setStep(step+1)}>Continue <ArrowRight /></Button>:<Button asChild><Link to={driver?'/driver-signup':'/signup'}>Get started <ArrowRight /></Link></Button>}</div></div><div className="mt-7 flex flex-wrap gap-3"><Button variant={driver?'outline':'secondary'} asChild><Link to="/onboarding">I want to ride</Link></Button><Button variant={driver?'secondary':'outline'} asChild><Link to="/driver-onboarding">I want to drive</Link></Button><Button variant="link" asChild><Link to={driver?'/driver-login':'/login'}>Already a member? Log in</Link></Button></div></main></div>;}
+
+export function OnboardingPage({ driver = false }: { driver?: boolean }) {
+  const [step, setStep] = useState(0);
+  const nav = useNavigate();
+
+  const content = driver
+    ? [
+        [
+          "Drive on your terms",
+          "Choose when you drive. Make your time count. High demand, higher earnings.",
+        ],
+        [
+          "Know what you earn",
+          "Clear fares and a full view of every trip. No hidden fees, just your rewards.",
+        ],
+        [
+          "Ready for the road?",
+          "Create your account and add your vehicle. Start moving your city today.",
+        ],
+      ]
+    : [
+        [
+          "Every journey, a little better",
+          "Meet Ridey. Your everyday way to get there. Smart, fast, and elegant.",
+        ],
+        [
+          "A ride that feels like you",
+          "Quiet trips, extra room, or an easy airport run. Your comfort, prioritized.",
+        ],
+        [
+          "Where will you go next?",
+          "Create your account and make your first move. Join thousands of happy riders.",
+        ],
+      ];
+
+  const current = content[step] ?? content[0];
+
+  return (
+    <div className="min-h-dvh bg-background selection:bg-primary/30 flex flex-col">
+      <header className="flex h-[76px] shrink-0 items-center justify-between px-6 lg:px-10 bg-transparent relative z-20">
+        <Brand />
+        <div className="flex items-center gap-3">
+          <Button
+            variant="ghost"
+            className="rounded-xl font-bold text-xs text-muted-foreground hover:text-foreground"
+            asChild
+          >
+            <Link to={driver ? "/onboarding" : "/driver-onboarding"}>
+              {driver ? "Switch to Rider Onboarding" : "Drive with Ridey"}
+            </Link>
+          </Button>
+          <Button
+            variant="ghost"
+            className="rounded-xl font-bold text-muted-foreground hover:text-foreground"
+            onClick={() => nav({ to: driver ? "/driver-login" : "/login" })}
+          >
+            Skip to log in
+          </Button>
+        </div>
+      </header>
+
+      <main className="flex-1 flex flex-col justify-center items-center px-6 pb-12 relative overflow-hidden">
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[140%] h-[140%] bg-[radial-gradient(circle_at_center,var(--primary)_0%,transparent_70%)] opacity-[0.03] pointer-events-none" />
+
+        <div className="mx-auto max-w-4xl w-full grid md:grid-cols-2 gap-12 items-center">
+          <div className="relative group perspective-1000">
+            <div className="relative overflow-hidden rounded-[40px] shadow-2xl shadow-black/60 aspect-[4/5] md:aspect-square">
+              <img
+                src={city}
+                width={1536}
+                height={1024}
+                alt="Ridey Journey"
+                className="h-full w-full object-cover transition-transform duration-[2s] group-hover:scale-110"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-background/90 via-background/20 to-transparent" />
+
+              <div className="absolute bottom-6 left-6 right-6 glass p-5 rounded-[24px] border border-white/10 animate-slide-up shadow-2xl shadow-black/40">
+                <div className="flex items-center gap-3 mb-2">
+                  <div className="h-10 w-10 rounded-xl bg-primary/20 flex items-center justify-center">
+                    <MapPin className="h-5 w-5 text-primary" />
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest leading-none mb-1">
+                      Destination
+                    </p>
+                    <p className="text-sm font-bold leading-none">Arriving soon</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-col animate-slide-up">
+            <div className="flex gap-1.5 mb-6">
+              {[0, 1, 2].map((i) => (
+                <div
+                  key={i}
+                  className={cn(
+                    "h-1.5 rounded-full transition-all duration-500",
+                    step === i ? "w-8 bg-primary" : "w-1.5 bg-muted-foreground/20",
+                  )}
+                />
+              ))}
+            </div>
+
+            <p className="text-xs font-black tracking-[0.25em] text-primary uppercase mb-4">
+              {driver ? "Drive" : "Rider"} Experience · 0{step + 1}
+            </p>
+
+            <h1 className="text-4xl md:text-5xl font-bold tracking-tight mb-6 leading-[1.1]">
+              {current?.[0]}
+            </h1>
+
+            <p className="text-lg md:text-xl text-muted-foreground font-medium mb-10 leading-relaxed max-w-sm">
+              {current?.[1]}
+            </p>
+
+            <div className="flex flex-col sm:flex-row gap-4">
+              {step < 2 ? (
+                <Button
+                  size="lg"
+                  onClick={() => {
+                    setStep(step + 1);
+                  }}
+                  className="h-16 rounded-2xl font-black text-lg px-8 bg-primary text-primary-foreground shadow-xl shadow-primary/20 relative z-50 pointer-events-auto"
+                >
+                  Continue
+                  <ArrowRight className="ml-3 h-5 w-5 pointer-events-none" />
+                </Button>
+              ) : (
+                <Button
+                  size="lg"
+                  asChild
+                  className="h-16 rounded-2xl font-display font-black text-lg px-8 shadow-xl shadow-primary/20 bg-brand group"
+                >
+                  <Link to={driver ? "/driver-signup" : "/signup"}>
+                    Get started
+                    <ArrowRight className="ml-3 h-5 w-5 transition-transform group-hover:translate-x-1.5" />
+                  </Link>
+                </Button>
+              )}
+
+              {step > 0 && (
+                <Button
+                  variant="outline"
+                  size="lg"
+                  onClick={() => setStep(step - 1)}
+                  className="h-16 rounded-2xl border-white/5 bg-muted/10 font-bold px-8 hover:bg-muted/20"
+                >
+                  <ArrowLeft className="mr-2 h-5 w-5" />
+                  Back
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}

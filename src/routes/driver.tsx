@@ -1,91 +1,307 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Power, TrendingUp, Brain, Check, X, DollarSign } from "lucide-react";
+import {
+  Power,
+  TrendingUp,
+  Brain,
+  Check,
+  X,
+  DollarSign,
+  Zap,
+  MapPin,
+  Navigation,
+  History,
+  Target,
+} from "lucide-react";
 import { toast } from "sonner";
 import { AppShell, Panel } from "@/components/app/AppShell";
 import { MockMap } from "@/components/app/MockMap";
 import { Slider } from "@/components/ui/slider";
 import { DEMAND, USER_POS } from "@/lib/mock-data";
-import { fetchTripOffers } from "@/services/api";
-import { useRide } from "@/context/ride-context";
+import { fetchTripOffers, acceptTrip } from "@/services/api";
 import { cn } from "@/lib/utils";
+import { useAccount } from "@/context/account-context";
+import { getStoredToken, getStoredUser } from "@/lib/local-auth";
 import type { TripOffer } from "@/lib/types";
 
 export const Route = createFileRoute("/driver")({
+  ssr: false,
+  beforeLoad: async () => {
+    const token = getStoredToken();
+    const user = getStoredUser();
+    if (!token || !user) throw redirect({ to: "/driver-onboarding" });
+    if (!user.is_driver) throw redirect({ to: "/" });
+  },
   head: () => ({
     meta: [
-      { title: "Driver Partner — Ridey demand & earnings" },
-      { name: "description", content: "AI demand heatmaps, transparent earnings calculator and smart trip offers for driver partners." },
-      { property: "og:title", content: "Driver Partner — Ridey" },
-      { property: "og:description", content: "Know exactly what you earn and where demand is heading." },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
+      { title: "Driver Command — Ridey Premium" },
+      {
+        name: "description",
+        content:
+          "Intelligent driver dashboard with real-time demand heatmaps and AI-driven offer scoring.",
+      },
     ],
   }),
   component: DriverPage,
 });
 
 function DriverPage() {
-  const { setMode } = useRide();
-  useEffect(() => setMode("driver"), [setMode]);
+  const { user } = useAccount();
   const [online, setOnline] = useState(true);
   const [hours, setHours] = useState([6]);
   const [offers, setOffers] = useState<TripOffer[]>([]);
-  useEffect(() => { fetchTripOffers().then(setOffers); }, []);
+  useEffect(() => {
+    fetchTripOffers().then(setOffers);
+    const interval = setInterval(() => {
+      fetchTripOffers().then(setOffers);
+    }, 3000);
+    return () => clearInterval(interval);
+  }, []);
 
-  const tripsPerHr = 2.4, avgFare = 21.5, share = 0.73, perMileCost = 0.09, milesPerHr = 18;
+  async function accept(oId: string) {
+    try {
+      await acceptTrip({ data: { trip_id: oId, driver_id: user?.id ?? "driver" } });
+      setOffers(offers.filter((x) => x.id !== oId));
+      toast.success("Route Locked & Accepted");
+    } catch {
+      toast.error("Could not accept offer");
+    }
+  }
+
+  const tripsPerHr = 2.4,
+    avgFare = 21.5,
+    share = 0.73,
+    perMileCost = 0.09,
+    milesPerHr = 18;
   const gross = hours[0]! * tripsPerHr * avgFare;
   const yours = gross * share;
   const cost = hours[0]! * milesPerHr * perMileCost;
   const net = yours - cost;
 
+  const driverName = user?.display_name?.split(" ")[0] || "Partner";
+
   return (
-    <AppShell map={<MockMap heatmap={DEMAND} user={USER_POS}>
-      <div className="glass absolute bottom-10 left-3 rounded-lg px-3 py-2 text-xs lg:bottom-4">
-        <div className="flex items-center gap-3"><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-destructive" />1.8× SoMa</span><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-warning" />1.4×</span><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-primary" />Normal</span></div>
-      </div>
-    </MockMap>}>
-      <div className="flex items-center justify-between">
-        <div><h1 className="text-xl font-bold">Driver Partner</h1><p className="text-xs text-muted-foreground">Today · $142.80 earned · 7 trips</p></div>
-        <button onClick={() => setOnline(!online)} className={cn("tactile flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-bold", online ? "bg-primary text-primary-foreground glow-primary" : "bg-muted")}><Power className="h-4 w-4" />{online ? "Online" : "Offline"}</button>
-      </div>
-
-      <Panel className="mt-4">
-        <div className="flex items-center gap-2 font-display text-sm font-semibold"><TrendingUp className="h-4 w-4 text-accent" />AI demand forecast</div>
-        <p className="mt-2 text-sm">Head to <b>SoMa / 4th & King</b> — Giants game ends in 22 min. Predicted 1.8× demand for 40 min.</p>
-      </Panel>
-
-      <h2 className="mt-5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Smart trip offers</h2>
-      <div className="mt-2 space-y-2">
-        {offers.map((o) => (
-          <div key={o.id} className="rounded-lg border bg-background/50 p-3 animate-slide-up">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0"><div className="truncate text-sm font-semibold">{o.pickup} → {o.dropoff}</div><div className="text-xs text-muted-foreground">{o.miles} mi · {o.minutes} min · ${(o.payout / o.minutes * 60).toFixed(0)}/hr</div></div>
-              <div className="text-right"><div className="font-display text-lg font-bold">${o.payout.toFixed(2)}</div><div className={cn("text-[10px] font-bold", o.aiScore > 80 ? "text-primary" : o.aiScore > 65 ? "text-warning" : "text-destructive")}>AI score {o.aiScore}</div></div>
-            </div>
-            <p className="mt-2 flex gap-1.5 text-xs text-muted-foreground"><Brain className="h-3.5 w-3.5 shrink-0 text-accent" />{o.reason}</p>
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <button onClick={() => { setOffers(offers.filter((x) => x.id !== o.id)); toast("Offer declined — no penalty"); }} className="tactile flex items-center justify-center gap-1 rounded-lg border py-2 text-xs font-semibold"><X className="h-3.5 w-3.5" />Decline</button>
-              <button onClick={() => { setOffers(offers.filter((x) => x.id !== o.id)); toast.success(`Accepted · navigating to ${o.pickup}`); }} className="tactile flex items-center justify-center gap-1 rounded-lg bg-primary py-2 text-xs font-bold text-primary-foreground"><Check className="h-3.5 w-3.5" />Accept</button>
+    <AppShell
+      map={
+        <MockMap heatmap={DEMAND} user={USER_POS}>
+          <div className="glass absolute bottom-10 left-3 rounded-2xl px-4 py-2 text-[10px] font-black uppercase tracking-widest lg:bottom-4 border border-white/10 shadow-2xl">
+            <div className="flex items-center gap-4">
+              <span className="flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-destructive animate-pulse" /> 1.8× SoMa
+              </span>
+              <span className="flex items-center gap-1.5 opacity-60">
+                <span className="h-1.5 w-1.5 rounded-full bg-warning" /> 1.4× Mission
+              </span>
+              <span className="flex items-center gap-1.5 opacity-40">
+                <span className="h-1.5 w-1.5 rounded-full bg-primary" /> Normal
+              </span>
             </div>
           </div>
-        ))}
-        {!offers.length && <p className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">Waiting for new offers…</p>}
-      </div>
+        </MockMap>
+      }
+    >
+      <div className="animate-slide-up pb-10">
+        <header className="flex items-center justify-between mb-8">
+          <div>
+            <p className="text-[10px] font-black uppercase tracking-[0.3em] text-primary mb-1">
+              Driver Partner · {driverName}
+            </p>
+            <h1 className="text-3xl font-black tracking-tight leading-none">$142.80</h1>
+            <p className="text-[11px] font-bold text-muted-foreground mt-2 uppercase tracking-tighter italic">
+              Session Balance • 7 Trips Completed
+            </p>
+          </div>
+          <button
+            onClick={() => {
+              setOnline(!online);
+              toast(online ? "Going offline…" : "Connecting to network…", {
+                icon: <Power className="h-4 w-4" />,
+              });
+            }}
+            className={cn(
+              "tactile flex items-center gap-2 rounded-2xl px-5 py-3 text-sm font-black uppercase tracking-widest transition-all shadow-xl",
+              online
+                ? "bg-primary text-primary-foreground shadow-primary/20"
+                : "bg-muted border border-white/5 text-muted-foreground",
+            )}
+          >
+            <Power className="h-4 w-4" />
+            {online ? "Online" : "Connect"}
+          </button>
+        </header>
 
-      <Panel className="mt-4">
-        <div className="flex items-center gap-2 font-display text-sm font-semibold"><DollarSign className="h-4 w-4 text-primary" />Earnings calculator</div>
-        <div className="mt-3 flex items-center justify-between text-sm"><span>Hours online</span><b>{hours[0]} h</b></div>
-        <Slider className="mt-2" min={1} max={12} step={1} value={hours} onValueChange={setHours} />
-        <dl className="mt-4 space-y-1.5 text-sm">
-          <div className="flex justify-between"><dt className="text-muted-foreground">Rider fares ({(hours[0]! * tripsPerHr).toFixed(0)} trips × ${avgFare})</dt><dd>${gross.toFixed(2)}</dd></div>
-          <div className="flex justify-between"><dt className="text-muted-foreground">Your share (fixed {share * 100}%)</dt><dd>${yours.toFixed(2)}</dd></div>
-          <div className="flex justify-between"><dt className="text-muted-foreground">Platform fee ({Math.round((1 - share) * 100)}%)</dt><dd>−${(gross - yours).toFixed(2)}</dd></div>
-          <div className="flex justify-between"><dt className="text-muted-foreground">EV charging est.</dt><dd>−${cost.toFixed(2)}</dd></div>
-          <div className="flex justify-between border-t pt-2 font-display text-base font-bold"><dt>Net take-home</dt><dd className="text-primary">${net.toFixed(2)}</dd></div>
-        </dl>
-        <p className="mt-2 text-[11px] text-muted-foreground">Algorithmic transparency: your share is never changed by rider surge — surge goes 100% to you.</p>
-      </Panel>
+        <Panel className="mb-8 bg-accent/5 border-accent/20 relative overflow-hidden group">
+          <div className="absolute top-0 right-0 p-3 opacity-5 group-hover:scale-110 transition-transform duration-700">
+            <TrendingUp className="h-16 w-16 text-accent" />
+          </div>
+          <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-accent mb-4">
+            <Target className="h-3.5 w-3.5 fill-accent" />
+            High Demand Protocol
+          </div>
+          <p className="text-sm font-bold leading-relaxed">
+            Direct routing advised to{" "}
+            <span className="text-accent underline decoration-accent/30 underline-offset-4">
+              SoMa / 4th & King
+            </span>
+            . Giants game concludes in 22 min. Predicted{" "}
+            <span className="font-black text-accent">1.8× surge</span> windows active for 40 min.
+          </p>
+        </Panel>
+
+        <section className="mb-10">
+          <div className="flex items-center justify-between mb-4 px-1">
+            <h2 className="text-[10px] font-black uppercase tracking-[0.25em] text-muted-foreground flex items-center gap-2">
+              <Zap className="h-3 w-3 fill-muted-foreground/20" />
+              Intelligent Offers
+            </h2>
+            <div className="bg-primary/10 px-2 py-0.5 rounded-full border border-primary/20">
+              <span className="text-[8px] font-black text-primary uppercase">Auto-Refresh</span>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            {offers.map((o) => (
+              <div
+                key={o.id}
+                className="group rounded-3xl border border-white/5 bg-muted/20 p-5 transition-all hover:bg-muted/40 hover:shadow-2xl animate-slide-up"
+              >
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 mb-2">
+                      <div className="h-8 w-8 rounded-xl bg-primary/20 flex items-center justify-center shrink-0">
+                        <MapPin className="h-4 w-4 text-primary" />
+                      </div>
+                      <div className="truncate text-base font-black tracking-tight">
+                        {o.pickup} → {o.dropoff}
+                      </div>
+                    </div>
+                    <div className="text-[11px] font-bold text-muted-foreground uppercase tracking-widest flex items-center gap-3">
+                      <span>{o.miles} MI</span>
+                      <span className="w-1 h-1 rounded-full bg-white/20" />
+                      <span>{o.minutes} MIN</span>
+                      <span className="w-1 h-1 rounded-full bg-white/20" />
+                      <span className="text-primary">
+                        ${((o.payout / o.minutes) * 60).toFixed(0)}/HR EST.
+                      </span>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-display text-2xl font-black tracking-tighter text-primary">
+                      ${o.payout.toFixed(2)}
+                    </div>
+                    <div
+                      className={cn(
+                        "mt-1 py-0.5 px-2 rounded-lg text-[8px] font-black uppercase tracking-widest inline-block border",
+                        o.aiScore > 80
+                          ? "bg-emerald-500/10 text-emerald-500 border-emerald-500/20"
+                          : o.aiScore > 65
+                            ? "bg-warning/10 text-warning border-warning/20"
+                            : "bg-destructive/10 text-destructive border-destructive/20",
+                      )}
+                    >
+                      {o.aiScore}% Match
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-4 p-3 rounded-2xl bg-black/20 border border-white/5 flex gap-3 items-start">
+                  <Brain className="h-4 w-4 text-accent shrink-0 mt-0.5" />
+                  <p className="text-xs font-medium text-muted-foreground italic leading-tight">
+                    {o.reason}
+                  </p>
+                </div>
+
+                <div className="mt-5 grid grid-cols-2 gap-3">
+                  <button
+                    onClick={() => {
+                      setOffers(offers.filter((x) => x.id !== o.id));
+                      toast("Offer Archive Updated");
+                    }}
+                    className="tactile flex items-center justify-center gap-2 py-3 rounded-xl border border-white/10 bg-card text-xs font-black uppercase tracking-widest hover:bg-muted transition-all"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Decline
+                  </button>
+                  <button
+                    onClick={() => accept(o.id)}
+                    className="tactile flex items-center justify-center gap-2 py-3 rounded-xl bg-primary text-primary-foreground text-xs font-black uppercase tracking-widest shadow-lg shadow-primary/20"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    Accept Offer
+                  </button>
+                </div>
+              </div>
+            ))}
+            {!offers.length && (
+              <div className="p-12 rounded-[32px] border border-dashed border-white/10 flex flex-col items-center justify-center text-center opacity-60">
+                <div className="h-16 w-16 rounded-full bg-muted/40 flex items-center justify-center mb-4">
+                  <Zap className="h-8 w-8 text-muted-foreground/30 animate-pulse" />
+                </div>
+                <p className="text-sm font-black uppercase tracking-widest text-muted-foreground">
+                  Scanning Network For Trips…
+                </p>
+              </div>
+            )}
+          </div>
+        </section>
+
+        <Panel className="bg-muted/20 border-white/5 relative overflow-hidden">
+          <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-primary mb-6">
+            <DollarSign className="h-3.5 w-3.5 fill-primary" />
+            Earnings Efficiency Matrix
+          </div>
+
+          <div className="space-y-6">
+            <div className="flex items-end justify-between px-1">
+              <span className="text-xs font-bold text-muted-foreground uppercase tracking-widest">
+                Planned Capacity
+              </span>
+              <span className="text-xl font-black">
+                {hours[0]} <span className="text-xs opacity-40">HOURS</span>
+              </span>
+            </div>
+            <Slider
+              className="mt-2"
+              min={1}
+              max={12}
+              step={1}
+              value={hours}
+              onValueChange={setHours}
+            />
+
+            <div className="space-y-3 pt-4 border-t border-white/5">
+              {[
+                ["Total Gross Fares", gross, "text-foreground"],
+                ["Driver Service Ratio (73%)", yours, "text-emerald-400"],
+                ["Network Platform Fee", -(gross - yours), "text-muted-foreground"],
+                ["Projected EV Utility Cost", -cost, "text-muted-foreground"],
+              ].map(([label, value, color], i) => (
+                <div
+                  key={i}
+                  className="flex justify-between items-center text-xs font-bold uppercase tracking-tighter"
+                >
+                  <span className="text-muted-foreground/60">{label as string}</span>
+                  <span className={cn("tabular-nums", color as string)}>
+                    ${Math.abs(value as number).toFixed(2)}
+                  </span>
+                </div>
+              ))}
+
+              <div className="flex justify-between items-center pt-6 mt-4 border-t-2 border-white/5">
+                <div className="flex flex-col">
+                  <span className="text-[10px] font-black uppercase tracking-[0.2em] text-primary">
+                    Est. Take-Home
+                  </span>
+                  <span className="text-3xl font-black tracking-tighter leading-none mt-1">
+                    ${net.toFixed(2)}
+                  </span>
+                </div>
+                <History className="h-8 w-8 text-white/5" />
+              </div>
+            </div>
+          </div>
+        </Panel>
+      </div>
     </AppShell>
   );
 }
