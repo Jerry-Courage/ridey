@@ -36,7 +36,7 @@ import {
   IconButton,
   ProgressSegments,
   useAdminPalette,
-} from "@/components/admin/AdminUI";
+} from "@/components/ui/RideyUI";
 import { RIDEY_COLORS } from "@/constants/theme";
 import {
   QUEUE_FILTERS,

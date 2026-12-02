@@ -1,4 +1,5 @@
 import { useAuth } from "@clerk/clerk-expo";
+import { router, useLocalSearchParams } from "expo-router";
 import {
   ArrowLeft,
   Bike,
@@ -9,7 +10,6 @@ import {
   Navigation2,
   type LucideIcon,
 } from "lucide-react-native";
-import { router, useLocalSearchParams } from "expo-router";
 import { useColorScheme } from "nativewind";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -55,6 +55,8 @@ export default function ConfirmRide() {
     currency?: string;
     distance?: string;
     duration?: string;
+    /** Optional pre-selection, e.g. from Ride Copilot. */
+    vehicle?: string;
   }>();
   const {
     userAddress,
@@ -69,7 +71,11 @@ export default function ConfirmRide() {
   const colors = rideyTheme(dark);
   const { height: screenHeight } = useWindowDimensions();
   const panelEntrance = useRef(new Animated.Value(34)).current;
-  const [selected, setSelected] = useState<VehicleType>("car");
+  const [selected, setSelected] = useState<VehicleType>(
+    vehicles.some((vehicle) => vehicle.id === params.vehicle)
+      ? (params.vehicle as VehicleType)
+      : "car",
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const panelHeight = Math.min(screenHeight * 0.8, Math.max(450, screenHeight * 0.62));

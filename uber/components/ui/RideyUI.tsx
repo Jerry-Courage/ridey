@@ -67,6 +67,10 @@ export function useAdminPalette() {
 
 export type AdminPalette = ReturnType<typeof useAdminPalette>;
 
+/** Same palette, named for use outside the admin screens. */
+export const usePalette = useAdminPalette;
+export type Palette = AdminPalette;
+
 export const APPLICATION_TONE: Record<ApplicationStatus, Tone> = {
   draft: "neutral",
   submitted: "brand",

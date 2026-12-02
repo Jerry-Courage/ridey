@@ -53,7 +53,7 @@ import {
   useAdminPalette,
   type AdminPalette,
   type Tone,
-} from "@/components/admin/AdminUI";
+} from "@/components/ui/RideyUI";
 import { RIDEY_COLORS } from "@/constants/theme";
 import {
   DOCUMENT_LABELS,
