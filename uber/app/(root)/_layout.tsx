@@ -24,6 +24,7 @@ const Layout = () => {
       <Stack.Screen name="driver-application" options={{ headerShown: false }} />
       <Stack.Screen name="driver-dashboard" options={{ headerShown: false }} />
       <Stack.Screen name="admin-drivers" options={{ headerShown: false }} />
+      <Stack.Screen name="admin-driver-review" options={{ headerShown: false }} />
       <Stack.Screen name="admin-fares" options={{ headerShown: false }} />
     </Stack>
   );
