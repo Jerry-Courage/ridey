@@ -1,15 +1,16 @@
 import { useAuth, useUser } from "@clerk/clerk-expo";
 import { router, useFocusEffect } from "expo-router";
 import {
-  ArrowUp,
+  ArrowUpRight,
+  Bike,
+  CarFront,
+  ChevronDown,
   ChevronRight,
-  History,
-  LocateFixed,
-  Search,
+  Navigation,
   Sparkles,
   type LucideIcon,
 } from "lucide-react-native";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -25,33 +26,25 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { FONT, usePalette } from "@/components/ui/RideyUI";
-import {
-  STARTER_PROMPTS,
-  confirmRideParams,
-  greeting,
-  recentPlaces,
-  shortPlace,
-  type Place,
-} from "@/lib/copilot";
+import { shortPlace } from "@/lib/copilot";
 import { useFetch } from "@/lib/fetch";
-import { currentPlace, requestQuote } from "@/lib/places";
+import { currentPlace } from "@/lib/places";
 import { useLocationStore } from "@/store";
 import { Ride } from "@/types/type";
 
 const ACTIVE_STATUSES = ["searching", "accepted", "driver_arriving", "in_progress"];
-
 const ACTIVE_LABEL: Record<string, string> = {
   searching: "Finding your driver",
   accepted: "Driver on the way",
   driver_arriving: "Driver is arriving",
-  in_progress: "On your way",
+  in_progress: "Ride in progress",
 };
 
 export default function Home() {
   const { getToken } = useAuth();
   const { user } = useUser();
   const palette = usePalette();
-  const { setUserLocation, setDestinationLocation, userAddress } = useLocationStore();
+  const { setUserLocation, userAddress } = useLocationStore();
   const {
     data: rides,
     loading,
@@ -59,12 +52,13 @@ export default function Home() {
   } = useFetch<Ride[]>(user?.id ? "/(api)/ride" : "", undefined, getToken);
   const hasFocused = useRef(false);
   const [locating, setLocating] = useState(false);
-  const [quoting, setQuoting] = useState<string | null>(null);
-  const [error, setError] = useState("");
+  // Header, greeting and cards ease in one after another.
+  const entrance = useRef([0, 1, 2].map(() => new Animated.Value(0))).current;
 
   const activeRide = rides?.find((ride) => ACTIVE_STATUSES.includes(String(ride.status)));
-  const recents = useMemo(() => recentPlaces(rides, 3), [rides]);
-  const firstName = user?.firstName?.trim() || null;
+  const firstName = user?.firstName?.trim() || "there";
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
 
   useFocusEffect(
     useCallback(() => {
@@ -80,13 +74,22 @@ export default function Home() {
     return () => subscription.remove();
   }, [refetch]);
 
+  useEffect(() => {
+    Animated.stagger(
+      90,
+      entrance.map((value) =>
+        Animated.spring(value, { toValue: 1, damping: 20, stiffness: 160, useNativeDriver: true }),
+      ),
+    ).start();
+  }, [entrance]);
+
   const locate = useCallback(async () => {
     setLocating(true);
     try {
       const place = await currentPlace();
       if (place) setUserLocation(place);
     } catch {
-      /* Home stays usable without location; Copilot asks again when it needs it. */
+      /* Keep the home screen usable if location is unavailable. */
     } finally {
       setLocating(false);
     }
@@ -96,248 +99,258 @@ export default function Home() {
     void locate();
   }, [locate]);
 
-  const openCopilot = (prompt?: string) =>
-    router.push({
-      pathname: "/(root)/(tabs)/chat",
-      params: prompt ? { prompt, t: String(Date.now()) } : { focus: "1", t: String(Date.now()) },
-    });
-
-  /** One tap to price a trip to a place the rider has been before. */
-  const goAgain = async (place: Place) => {
-    if (quoting) return;
-    setError("");
-    const state = useLocationStore.getState();
-    if (state.userLatitude == null || state.userLongitude == null) {
-      setError("Set your pickup first. Tap the pickup bar at the top.");
-      return;
-    }
-    setQuoting(place.address);
-    try {
-      const pickup = {
-        latitude: state.userLatitude,
-        longitude: state.userLongitude,
-        address: state.userAddress ?? "Current location",
-      };
-      const quote = await requestQuote(getToken, pickup, place);
-      setDestinationLocation(place);
-      router.push({ pathname: "/(root)/confirm-ride", params: confirmRideParams(quote, "car") });
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Couldn't price that trip. Try again.");
-    } finally {
-      setQuoting(null);
-    }
-  };
+  const rise = (index: number) => ({
+    opacity: entrance[index],
+    transform: [
+      { translateY: entrance[index].interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) },
+    ],
+  });
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: palette.canvas }} edges={["top"]}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={loading}
-            onRefresh={() => void refetch()}
-            tintColor={palette.brand}
-            colors={[palette.brand]}
-          />
-        }
-      >
-        {/* Pickup + avatar */}
-        <View style={styles.topBar}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Update pickup to my current location"
-            onPress={() => void locate()}
-            style={({ pressed }) => [
-              styles.pickup,
-              {
-                backgroundColor: palette.card,
-                borderColor: palette.border,
-                opacity: pressed ? 0.8 : 1,
-              },
-            ]}
-          >
-            <View style={[styles.pickupIcon, { backgroundColor: palette.tone.brand.bg }]}>
-              {locating ? (
-                <ActivityIndicator size="small" color={palette.brandText} />
+    <View style={{ flex: 1, backgroundColor: palette.canvas }}>
+      <View
+        pointerEvents="none"
+        style={[
+          styles.glow,
+          { backgroundColor: palette.dark ? "rgba(50,168,117,0.07)" : "rgba(50,168,117,0.11)" },
+        ]}
+      />
+      <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
+        <ScrollView
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={loading && !!rides}
+              onRefresh={() => void refetch()}
+              tintColor={palette.brand}
+              colors={[palette.brand]}
+            />
+          }
+        >
+          {/* Pickup + profile */}
+          <Animated.View style={[styles.header, rise(0)]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Refresh pickup location"
+              onPress={() => void locate()}
+              style={({ pressed }) => [styles.pickup, { opacity: pressed ? 0.7 : 1 }]}
+            >
+              <View style={[styles.pickupIcon, { backgroundColor: palette.tone.brand.bg }]}>
+                {locating ? (
+                  <ActivityIndicator size="small" color={palette.brandText} />
+                ) : (
+                  <CarFront size={22} color={palette.brandText} strokeWidth={2.1} />
+                )}
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.pickupLabel, { color: palette.muted }]}>PICKUP LOCATION</Text>
+                <View style={styles.pickupValueRow}>
+                  <Text style={[styles.pickupValue, { color: palette.text }]} numberOfLines={1}>
+                    {userAddress || (locating ? "Finding you…" : "Set your pickup point")}
+                  </Text>
+                  <ChevronDown size={16} color={palette.muted} strokeWidth={2.2} />
+                </View>
+              </View>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open your profile"
+              onPress={() => router.push("/(root)/(tabs)/profile")}
+              style={({ pressed }) => [
+                styles.avatar,
+                {
+                  backgroundColor: palette.card,
+                  borderColor: palette.brand,
+                  transform: [{ scale: pressed ? 0.94 : 1 }],
+                },
+              ]}
+            >
+              {user?.hasImage && user.imageUrl ? (
+                <Image source={{ uri: user.imageUrl }} style={StyleSheet.absoluteFill} />
               ) : (
-                <LocateFixed size={15} color={palette.brandText} strokeWidth={2.4} />
+                <Text style={[styles.avatarText, { color: palette.text }]}>
+                  {firstName[0].toUpperCase()}
+                </Text>
               )}
+            </Pressable>
+          </Animated.View>
+
+          {/* Greeting */}
+          <Animated.View style={[styles.greetingBlock, rise(1)]}>
+            <View style={styles.eyebrowRow}>
+              <View style={[styles.eyebrowDot, { backgroundColor: palette.brandText }]} />
+              <Text style={[styles.eyebrow, { color: palette.brandText }]}>RIDEY · YOUR WAY</Text>
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.pickupLabel, { color: palette.faint }]}>PICKUP</Text>
-              <Text style={[styles.pickupValue, { color: palette.text }]} numberOfLines={1}>
-                {userAddress || (locating ? "Finding you…" : "Tap to use your location")}
-              </Text>
+            <Text style={[styles.greeting, { color: palette.text }]}>
+              Good {greeting},{"\n"}
+              {firstName} 👋
+            </Text>
+            <Text style={[styles.subGreeting, { color: palette.muted }]}>
+              How would you like to ride?
+            </Text>
+          </Animated.View>
+
+          <Animated.View style={rise(2)}>
+            {activeRide?.ride_id ? <ActiveRideCard ride={activeRide} /> : null}
+
+            <View style={{ gap: 14 }}>
+              <ActionCard
+                icon={CarFront}
+                title="Order a ride"
+                body="Choose where you're going and your ride."
+                accessibilityLabel="Order a ride"
+                onPress={() => router.push("/(root)/find-ride")}
+                footer={
+                  <View style={styles.vehicleRow}>
+                    <VehiclePill icon={CarFront} label="Car" />
+                    <VehiclePill icon={Bike} label="Bike" />
+                    <VehiclePill icon={Navigation} label="Keke" />
+                  </View>
+                }
+              />
+              <ActionCard
+                featured
+                icon={Sparkles}
+                title="Ride Copilot"
+                body="Tell us what you need. We'll shape the trip."
+                accessibilityLabel="Open Ride Copilot"
+                onPress={() =>
+                  router.push({
+                    pathname: "/(root)/(tabs)/chat",
+                    params: { focus: "1", t: String(Date.now()) },
+                  })
+                }
+                footer={
+                  <View
+                    style={[
+                      styles.promptBubble,
+                      {
+                        backgroundColor: palette.dark
+                          ? "rgba(255,255,255,0.07)"
+                          : "rgba(255,255,255,0.8)",
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.promptText, { color: palette.muted }]} numberOfLines={1}>
+                      "Airport by 6pm, I have 2 bags"
+                    </Text>
+                  </View>
+                }
+              />
             </View>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open your profile"
-            onPress={() => router.push("/(root)/(tabs)/profile")}
-            style={[
-              styles.avatar,
-              { backgroundColor: palette.tone.brand.bg, borderColor: palette.border },
-            ]}
-          >
-            {user?.hasImage && user.imageUrl ? (
-              <Image source={{ uri: user.imageUrl }} style={StyleSheet.absoluteFill} />
-            ) : (
-              <Text style={[styles.avatarText, { color: palette.brandText }]}>
-                {(firstName?.[0] ?? "R").toUpperCase()}
-              </Text>
-            )}
-          </Pressable>
-        </View>
+          </Animated.View>
+        </ScrollView>
+      </SafeAreaView>
+    </View>
+  );
+}
 
-        <Text style={[styles.greeting, { color: palette.text }]}>{greeting(firstName)}</Text>
-        <Text style={[styles.subGreeting, { color: palette.muted }]}>
-          Where are we going today?
-        </Text>
+function ActionCard({
+  icon: Icon,
+  title,
+  body,
+  footer,
+  featured,
+  onPress,
+  accessibilityLabel,
+}: {
+  icon: LucideIcon;
+  title: string;
+  body: string;
+  footer?: ReactNode;
+  featured?: boolean;
+  onPress: () => void;
+  accessibilityLabel: string;
+}) {
+  const palette = usePalette();
+  const surface = featured
+    ? {
+        backgroundColor: palette.dark ? "#13201A" : "#E4F2EA",
+        borderColor: palette.dark ? "rgba(50,168,117,0.26)" : "#C6E0D0",
+      }
+    : { backgroundColor: palette.card, borderColor: palette.border };
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.card,
+        surface,
+        {
+          shadowColor: palette.dark ? "#000" : "#1E3A2B",
+          shadowOpacity: palette.dark ? 0.25 : 0.07,
+          transform: [{ scale: pressed ? 0.985 : 1 }],
+        },
+      ]}
+    >
+      {/* Oversized faded icon gives each card some depth without extra imagery. */}
+      <View pointerEvents="none" style={styles.watermark}>
+        <Icon
+          size={150}
+          color={featured ? palette.brand : palette.text}
+          strokeWidth={1.2}
+          style={{ opacity: palette.dark ? 0.06 : featured ? 0.1 : 0.045 }}
+        />
+      </View>
 
-        {activeRide?.ride_id ? <ActiveRideCard ride={activeRide} /> : null}
-
-        {/* Copilot */}
+      <View style={styles.cardTop}>
         <View
           style={[
-            styles.copilot,
+            styles.cardIcon,
+            { backgroundColor: featured ? palette.brand : palette.tone.brand.bg },
+          ]}
+        >
+          <Icon
+            size={26}
+            color={featured ? palette.onBrand : palette.brandText}
+            strokeWidth={2.1}
+          />
+        </View>
+        <View
+          style={[
+            styles.cardArrow,
             {
-              backgroundColor: palette.dark ? "#122019" : "#E6F3EC",
-              borderColor: palette.dark ? "rgba(50,168,117,0.24)" : "#CBE3D5",
+              backgroundColor: featured
+                ? palette.dark
+                  ? "rgba(50,168,117,0.16)"
+                  : "rgba(50,168,117,0.16)"
+                : palette.raised,
             },
           ]}
         >
-          <View style={styles.copilotHead}>
-            <View style={[styles.orb, { backgroundColor: palette.brand }]}>
-              <Sparkles size={20} color={palette.onBrand} strokeWidth={2.2} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.copilotTitle, { color: palette.text }]}>Ride Copilot</Text>
-              <Text style={[styles.copilotSub, { color: palette.muted }]}>
-                Say where you're going. I'll handle the rest.
-              </Text>
-            </View>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Ask Ride Copilot for a ride"
-            onPress={() => openCopilot()}
-            style={({ pressed }) => [
-              styles.fakeInput,
-              {
-                backgroundColor: palette.card,
-                borderColor: palette.border,
-                opacity: pressed ? 0.85 : 1,
-              },
-            ]}
-          >
-            <Text style={[styles.fakeInputText, { color: palette.faint }]} numberOfLines={1}>
-              "Airport by 6pm, I have 2 bags"
-            </Text>
-            <View style={[styles.fakeSend, { backgroundColor: palette.brand }]}>
-              <ArrowUp size={18} color={palette.onBrand} strokeWidth={2.6} />
-            </View>
-          </Pressable>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={{ marginHorizontal: -16, marginTop: 12 }}
-            contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }}
-          >
-            {STARTER_PROMPTS.map((item) => (
-              <Pressable
-                key={item.label}
-                accessibilityRole="button"
-                accessibilityHint={`Asks Copilot: ${item.prompt}`}
-                onPress={() => openCopilot(item.prompt)}
-                style={({ pressed }) => [
-                  styles.starter,
-                  {
-                    backgroundColor: palette.dark
-                      ? "rgba(255,255,255,0.06)"
-                      : "rgba(255,255,255,0.7)",
-                    opacity: pressed ? 0.7 : 1,
-                  },
-                ]}
-              >
-                <Text style={[styles.starterText, { color: palette.text }]}>{item.label}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        </View>
-
-        {/* Manual options */}
-        <View style={styles.tiles}>
-          <Tile
-            icon={Search}
-            title="Search a place"
-            body="Pick it on the map"
-            onPress={() => router.push("/(root)/find-ride")}
-          />
-          <Tile
-            icon={History}
-            title="Your trips"
-            body="History and receipts"
-            onPress={() => router.push("/(root)/(tabs)/rides")}
+          <ArrowUpRight
+            size={20}
+            color={featured ? palette.brandText : palette.text}
+            strokeWidth={2.2}
           />
         </View>
+      </View>
 
-        {/* Go again */}
-        {recents.length ? (
-          <>
-            <Text style={[styles.sectionTitle, { color: palette.text }]}>Go again</Text>
-            <View
-              style={[styles.list, { backgroundColor: palette.card, borderColor: palette.border }]}
-            >
-              {recents.map((place, index) => (
-                <Pressable
-                  key={place.address}
-                  accessibilityRole="button"
-                  accessibilityHint="Gets a fare for this trip"
-                  disabled={!!quoting}
-                  onPress={() => void goAgain(place)}
-                  style={({ pressed }) => [
-                    styles.listRow,
-                    index > 0 && {
-                      borderTopColor: palette.border,
-                      borderTopWidth: StyleSheet.hairlineWidth,
-                    },
-                    { opacity: pressed ? 0.7 : 1 },
-                  ]}
-                >
-                  <View style={[styles.listIcon, { backgroundColor: palette.raised }]}>
-                    <History size={16} color={palette.muted} strokeWidth={2.2} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.listTitle, { color: palette.text }]} numberOfLines={1}>
-                      {place.title ?? shortPlace(place.address)}
-                    </Text>
-                    {place.subtitle ? (
-                      <Text style={[styles.listSub, { color: palette.muted }]} numberOfLines={1}>
-                        {place.subtitle}
-                      </Text>
-                    ) : null}
-                  </View>
-                  {quoting === place.address ? (
-                    <ActivityIndicator size="small" color={palette.brandText} />
-                  ) : (
-                    <ChevronRight size={18} color={palette.faint} />
-                  )}
-                </Pressable>
-              ))}
+      <View style={{ marginTop: 26 }}>
+        <View style={styles.titleRow}>
+          <Text style={[styles.cardTitle, { color: palette.text }]}>{title}</Text>
+          {featured ? (
+            <View style={[styles.aiBadge, { backgroundColor: palette.brand }]}>
+              <Text style={[styles.aiBadgeText, { color: palette.onBrand }]}>AI</Text>
             </View>
-            {error ? (
-              <Text
-                style={[styles.error, { color: palette.tone.danger.fg }]}
-                accessibilityRole="alert"
-              >
-                {error}
-              </Text>
-            ) : null}
-          </>
-        ) : null}
-      </ScrollView>
-    </SafeAreaView>
+          ) : null}
+        </View>
+        <Text style={[styles.cardBody, { color: palette.muted }]}>{body}</Text>
+        {footer ? <View style={{ marginTop: 16 }}>{footer}</View> : null}
+      </View>
+    </Pressable>
+  );
+}
+
+function VehiclePill({ icon: Icon, label }: { icon: LucideIcon; label: string }) {
+  const palette = usePalette();
+  return (
+    <View style={[styles.vehiclePill, { backgroundColor: palette.raised }]}>
+      <Icon size={14} color={palette.muted} strokeWidth={2.2} />
+      <Text style={[styles.vehicleText, { color: palette.text }]}>{label}</Text>
+    </View>
   );
 }
 
@@ -351,10 +364,11 @@ function ActiveRideCard({ ride }: { ride: Ride }) {
     loop.start();
     return () => loop.stop();
   }, [pulse]);
+  const label = ACTIVE_LABEL[String(ride.status)] ?? "Your ride is active";
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${ACTIVE_LABEL[String(ride.status)] ?? "Ride active"}. Open trip`}
+      accessibilityLabel={`${label}. Open trip`}
       onPress={() =>
         router.push({
           pathname: "/(root)/ride-status",
@@ -363,182 +377,160 @@ function ActiveRideCard({ ride }: { ride: Ride }) {
       }
       style={({ pressed }) => [
         styles.active,
-        { backgroundColor: palette.text, opacity: pressed ? 0.9 : 1 },
-      ]}
-    >
-      <View style={styles.pulseWrap}>
-        <Animated.View
-          style={[
-            styles.pulse,
-            {
-              backgroundColor: palette.brand,
-              opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.5, 0] }),
-              transform: [
-                { scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 2.4] }) },
-              ],
-            },
-          ]}
-        />
-        <View style={[styles.pulseDot, { backgroundColor: palette.brand }]} />
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text style={[styles.activeLabel, { color: palette.brand }]}>
-          {ACTIVE_LABEL[String(ride.status)] ?? "Ride active"}
-        </Text>
-        <Text style={[styles.activeTitle, { color: palette.canvas }]} numberOfLines={1}>
-          To {shortPlace(ride.destination_address)}
-        </Text>
-      </View>
-      <View style={[styles.activeCta, { backgroundColor: palette.brand }]}>
-        <Text style={[styles.activeCtaText, { color: palette.onBrand }]}>Track</Text>
-      </View>
-    </Pressable>
-  );
-}
-
-function Tile({
-  icon: Icon,
-  title,
-  body,
-  onPress,
-}: {
-  icon: LucideIcon;
-  title: string;
-  body: string;
-  onPress: () => void;
-}) {
-  const palette = usePalette();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.tile,
         {
           backgroundColor: palette.card,
-          borderColor: palette.border,
-          transform: [{ scale: pressed ? 0.98 : 1 }],
+          borderColor: palette.dark ? "rgba(50,168,117,0.32)" : "rgba(28,118,81,0.28)",
+          transform: [{ scale: pressed ? 0.985 : 1 }],
         },
       ]}
     >
-      <View style={[styles.tileIcon, { backgroundColor: palette.raised }]}>
-        <Icon size={18} color={palette.text} strokeWidth={2.2} />
+      <View style={[styles.activeIcon, { backgroundColor: palette.tone.brand.bg }]}>
+        <CarFront size={21} color={palette.brandText} strokeWidth={2.1} />
+        <View style={styles.pulseAnchor}>
+          <Animated.View
+            style={[
+              styles.pulse,
+              {
+                backgroundColor: palette.brand,
+                opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.55, 0] }),
+                transform: [
+                  { scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 2.6] }) },
+                ],
+              },
+            ]}
+          />
+          <View
+            style={[styles.pulseDot, { backgroundColor: palette.brand, borderColor: palette.card }]}
+          />
+        </View>
       </View>
-      <Text style={[styles.tileTitle, { color: palette.text }]}>{title}</Text>
-      <Text style={[styles.tileBody, { color: palette.muted }]}>{body}</Text>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.activeLabel, { color: palette.brandText }]}>{label}</Text>
+        <Text style={[styles.activeTitle, { color: palette.text }]} numberOfLines={1}>
+          To {shortPlace(ride.destination_address)}
+        </Text>
+      </View>
+      <ChevronRight size={18} color={palette.muted} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { paddingBottom: 32, paddingHorizontal: 20, paddingTop: 8 },
-  topBar: { alignItems: "center", flexDirection: "row", gap: 10 },
-  pickup: {
-    alignItems: "center",
-    borderRadius: 18,
-    borderWidth: 1,
-    flex: 1,
-    flexDirection: "row",
-    gap: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+  glow: {
+    borderRadius: 999,
+    height: 340,
+    position: "absolute",
+    right: -120,
+    top: -140,
+    width: 340,
   },
+  content: { flexGrow: 1, paddingBottom: 32, paddingHorizontal: 22, paddingTop: 12 },
+  header: { alignItems: "center", flexDirection: "row", gap: 14, marginBottom: 40 },
+  pickup: { alignItems: "center", flex: 1, flexDirection: "row", gap: 12 },
   pickupIcon: {
     alignItems: "center",
-    borderRadius: 11,
-    height: 32,
+    borderRadius: 17,
+    height: 48,
     justifyContent: "center",
-    width: 32,
+    width: 48,
   },
-  pickupLabel: { fontFamily: FONT.extrabold, fontSize: 10, letterSpacing: 1.2 },
-  pickupValue: { fontFamily: FONT.bold, fontSize: 14, marginTop: 1 },
+  pickupLabel: { fontFamily: FONT.extrabold, fontSize: 10, letterSpacing: 1.6 },
+  pickupValueRow: { alignItems: "center", flexDirection: "row", gap: 4, marginTop: 3 },
+  pickupValue: { flexShrink: 1, fontFamily: FONT.bold, fontSize: 14.5 },
   avatar: {
     alignItems: "center",
     borderRadius: 24,
-    borderWidth: 1,
-    height: 48,
+    borderWidth: 2,
+    height: 46,
     justifyContent: "center",
     overflow: "hidden",
-    width: 48,
+    width: 46,
   },
-  avatarText: { fontFamily: FONT.extrabold, fontSize: 18 },
-  greeting: { fontFamily: FONT.extrabold, fontSize: 30, letterSpacing: -0.9, marginTop: 26 },
-  subGreeting: { fontFamily: FONT.medium, fontSize: 16, marginTop: 4 },
-  active: {
+  avatarText: { fontFamily: FONT.extrabold, fontSize: 17 },
+  greetingBlock: { marginBottom: 28 },
+  eyebrowRow: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 12 },
+  eyebrowDot: { borderRadius: 3, height: 6, width: 6 },
+  eyebrow: { fontFamily: FONT.extrabold, fontSize: 11, letterSpacing: 2.2 },
+  greeting: { fontFamily: FONT.extrabold, fontSize: 33, letterSpacing: -1, lineHeight: 40 },
+  subGreeting: { fontFamily: FONT.medium, fontSize: 16, marginTop: 8 },
+  card: {
+    borderRadius: 30,
+    borderWidth: 1,
+    elevation: 3,
+    minHeight: 200,
+    overflow: "hidden",
+    padding: 20,
+    shadowOffset: { height: 10, width: 0 },
+    shadowRadius: 24,
+  },
+  watermark: { bottom: -34, position: "absolute", right: -26 },
+  cardTop: { alignItems: "flex-start", flexDirection: "row", justifyContent: "space-between" },
+  cardIcon: {
     alignItems: "center",
-    borderRadius: 22,
-    flexDirection: "row",
-    gap: 14,
-    marginTop: 20,
-    padding: 16,
+    borderRadius: 19,
+    height: 56,
+    justifyContent: "center",
+    width: 56,
   },
-  pulseWrap: { alignItems: "center", height: 14, justifyContent: "center", width: 14 },
-  pulse: { borderRadius: 7, height: 14, position: "absolute", width: 14 },
-  pulseDot: { borderRadius: 5, height: 10, width: 10 },
-  activeLabel: { fontFamily: FONT.extrabold, fontSize: 12, letterSpacing: 0.3 },
-  activeTitle: { fontFamily: FONT.bold, fontSize: 16, marginTop: 2 },
-  activeCta: { borderRadius: 12, paddingHorizontal: 14, paddingVertical: 9 },
-  activeCtaText: { fontFamily: FONT.extrabold, fontSize: 13 },
-  copilot: { borderRadius: 26, borderWidth: 1, marginTop: 22, overflow: "hidden", padding: 16 },
-  copilotHead: { alignItems: "center", flexDirection: "row", gap: 12 },
-  orb: { alignItems: "center", borderRadius: 15, height: 42, justifyContent: "center", width: 42 },
-  copilotTitle: { fontFamily: FONT.extrabold, fontSize: 17 },
-  copilotSub: { fontFamily: FONT.medium, fontSize: 13.5, marginTop: 1 },
-  fakeInput: {
+  cardArrow: {
+    alignItems: "center",
+    borderRadius: 21,
+    height: 42,
+    justifyContent: "center",
+    width: 42,
+  },
+  titleRow: { alignItems: "center", flexDirection: "row", gap: 8 },
+  cardTitle: { fontFamily: FONT.extrabold, fontSize: 22, letterSpacing: -0.5 },
+  aiBadge: { borderRadius: 7, paddingHorizontal: 7, paddingVertical: 2 },
+  aiBadgeText: { fontFamily: FONT.extrabold, fontSize: 11, letterSpacing: 0.6 },
+  cardBody: { fontFamily: FONT.medium, fontSize: 14.5, lineHeight: 20, marginTop: 5 },
+  vehicleRow: { flexDirection: "row", gap: 8 },
+  vehiclePill: {
+    alignItems: "center",
+    borderRadius: 999,
+    flexDirection: "row",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  vehicleText: { fontFamily: FONT.semibold, fontSize: 12.5 },
+  promptBubble: {
+    alignSelf: "flex-start",
+    borderBottomLeftRadius: 6,
+    borderRadius: 16,
+    maxWidth: "88%",
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  promptText: { fontFamily: FONT.medium, fontSize: 13.5 },
+  active: {
     alignItems: "center",
     borderRadius: 24,
     borderWidth: 1,
     flexDirection: "row",
-    gap: 8,
-    marginTop: 16,
-    paddingLeft: 16,
-    paddingRight: 6,
-    paddingVertical: 6,
+    gap: 14,
+    marginBottom: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 15,
   },
-  fakeInputText: { flex: 1, fontFamily: FONT.medium, fontSize: 15 },
-  fakeSend: {
+  activeIcon: {
     alignItems: "center",
-    borderRadius: 18,
-    height: 36,
+    borderRadius: 16,
+    height: 46,
     justifyContent: "center",
-    width: 36,
+    width: 46,
   },
-  starter: { borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
-  starterText: { fontFamily: FONT.semibold, fontSize: 13 },
-  tiles: { flexDirection: "row", gap: 10, marginTop: 12 },
-  tile: { borderRadius: 22, borderWidth: 1, flex: 1, padding: 14 },
-  tileIcon: {
+  pulseAnchor: {
     alignItems: "center",
-    borderRadius: 12,
-    height: 38,
+    height: 12,
     justifyContent: "center",
-    width: 38,
+    position: "absolute",
+    right: -2,
+    top: -2,
+    width: 12,
   },
-  tileTitle: { fontFamily: FONT.bold, fontSize: 15, marginTop: 12 },
-  tileBody: { fontFamily: FONT.medium, fontSize: 12.5, marginTop: 2 },
-  sectionTitle: {
-    fontFamily: FONT.extrabold,
-    fontSize: 17,
-    letterSpacing: -0.2,
-    marginBottom: 10,
-    marginTop: 28,
-  },
-  list: { borderRadius: 22, borderWidth: 1, overflow: "hidden" },
-  listRow: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-  },
-  listIcon: {
-    alignItems: "center",
-    borderRadius: 12,
-    height: 36,
-    justifyContent: "center",
-    width: 36,
-  },
-  listTitle: { fontFamily: FONT.bold, fontSize: 15 },
-  listSub: { fontFamily: FONT.medium, fontSize: 12.5, marginTop: 1 },
-  error: { fontFamily: FONT.semibold, fontSize: 13, marginTop: 10 },
+  pulse: { borderRadius: 6, height: 12, position: "absolute", width: 12 },
+  pulseDot: { borderRadius: 6, borderWidth: 2, height: 12, width: 12 },
+  activeLabel: { fontFamily: FONT.extrabold, fontSize: 12, letterSpacing: 0.4 },
+  activeTitle: { fontFamily: FONT.bold, fontSize: 15.5, marginTop: 3 },
 });
