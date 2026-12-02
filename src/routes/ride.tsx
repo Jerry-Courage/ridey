@@ -33,11 +33,11 @@ import { AppShell, Panel, PrimaryButton } from "@/components/app/AppShell";
 import { MockMap } from "@/components/app/MockMap";
 import { NEARBY_DRIVERS, ROUTE, TIERS, USER_POS } from "@/lib/mock-data";
 import { useRide } from "@/context/ride-context";
-import { getStoredUser } from "@/lib/local-auth";
 import { forecastFares, quoteFare, requestRide } from "@/services/api";
 import { cn } from "@/lib/utils";
 import type { TierId } from "@/lib/types";
 import { Button } from "@/components/ui/button";
+import { useAccount } from "@/context/account-context";
 
 export const Route = createFileRoute("/ride")({
   head: () => ({
@@ -62,6 +62,7 @@ const TIER_ICON: Record<TierId, typeof Car> = {
 };
 
 function RidePage() {
+  const { user } = useAccount();
   const nav = useNavigate();
   const {
     tier,
@@ -83,23 +84,32 @@ function RidePage() {
   const price = lockedPrice ?? fare.total;
 
   async function book() {
+    if (!user) {
+      toast.error("Log in to request this ride.");
+      await nav({ to: "/login" });
+      return;
+    }
     setBooking(true);
-    const user = getStoredUser();
-    await requestRide({
-      data: {
-        rider_id: user?.id ?? "rider",
-        pickup: USER_POS,
-        dropoff: destination,
-        fare: fare.total,
-        tier,
-      },
-    });
-    setDriver(NEARBY_DRIVERS[0]!);
-    toast.success("Searching for nearby driver…", {
-      description: `Requested ${tier} ride • $${fare.total.toFixed(2)}`,
-      icon: <Car className="h-4 w-4" />,
-    });
-    nav({ to: "/pickup" });
+    try {
+      await requestRide({
+        data: {
+          pickup: USER_POS,
+          dropoff: destination,
+          fare: fare.total,
+          tier,
+        },
+      });
+      setDriver(NEARBY_DRIVERS[0]!);
+      toast.success("Searching for nearby driver…", {
+        description: `Requested ${tier} ride • $${fare.total.toFixed(2)}`,
+        icon: <Car className="h-4 w-4" />,
+      });
+      await nav({ to: "/pickup" });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not request your ride.");
+    } finally {
+      setBooking(false);
+    }
   }
 
   return (

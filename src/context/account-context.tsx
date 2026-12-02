@@ -1,48 +1,56 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "@tanstack/react-router";
-import { getStoredUser } from "@/lib/local-auth";
-import type { LocalUser } from "@/lib/local-auth";
+import { supabase } from "@/integrations/supabase/client";
+import { getCurrentAccountUser, type AccountUser } from "@/services/account-api";
 
-const AccountContext = createContext<{ user: LocalUser | null; ready: boolean }>({
+const AccountContext = createContext<{ user: AccountUser | null; ready: boolean }>({
   user: null,
   ready: false,
 });
+
 export function AccountProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<LocalUser | null>(null);
+  const [user, setUser] = useState<AccountUser | null>(null);
   const [ready, setReady] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
     let active = true;
-    const read = () => {
-      if (active) {
-        setUser(getStoredUser());
-        setReady(true);
-      }
+    let revision = 0;
+    const refresh = () => {
+      const currentRevision = ++revision;
+      void getCurrentAccountUser()
+        .then((nextUser) => {
+          if (!active || currentRevision !== revision) return;
+          setUser(nextUser);
+          setReady(true);
+          void router.invalidate();
+        })
+        .catch((error: unknown) => {
+          if (!active || currentRevision !== revision) return;
+          console.error("Could not load Ridey account state", error);
+          setUser(null);
+          setReady(true);
+          void router.invalidate();
+        });
     };
-    read();
 
-    const onStorage = (e: StorageEvent) => {
-      if (e.key !== "ridey_user" && e.key !== "ridey_token") return;
-      read();
-      void router.invalidate();
-    };
-    const onAuth = () => {
-      read();
-      void router.invalidate();
-    };
-    window.addEventListener("storage", onStorage);
-    window.addEventListener("ridey-auth", onAuth);
+    const { data } = supabase.auth.onAuthStateChange(() => {
+      // Supabase documents deferring additional auth calls out of this callback to avoid lock contention.
+      queueMicrotask(refresh);
+    });
+    window.addEventListener("ridey-account-refresh", refresh);
+    refresh();
 
     return () => {
       active = false;
-      window.removeEventListener("storage", onStorage);
-      window.removeEventListener("ridey-auth", onAuth);
+      data.subscription.unsubscribe();
+      window.removeEventListener("ridey-account-refresh", refresh);
     };
   }, [router]);
 
   return <AccountContext.Provider value={{ user, ready }}>{children}</AccountContext.Provider>;
 }
+
 export function useAccount() {
   return useContext(AccountContext);
 }

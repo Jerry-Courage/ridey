@@ -1,9 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
-import { getDb, saveDb, type Db, type DbUser } from "../lib/mock-backend";
-import { v4 as uuidv4 } from "uuid";
-import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
-import { TIERS, TRIP_OFFERS, NEARBY_DRIVERS } from "@/lib/mock-data";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { TIERS } from "@/lib/mock-data";
 import { z } from "zod";
 import type {
   FareBreakdown,
@@ -11,171 +8,38 @@ import type {
   ParsedIntent,
   TierId,
   TripOffer,
-  Driver,
 } from "@/lib/types";
 
-const JWT_SECRET = "super-secret-local-key";
-
-function issueToken(userId: string): string {
-  return jwt.sign({ sub: userId, iat: Math.floor(Date.now() / 1000) }, JWT_SECRET, {
-    expiresIn: "7d",
-  });
-}
-
-const signupInput = z.object({
-  email: z.string().email(),
-  password: z.string().min(8),
-  display_name: z.string().optional(),
-  is_driver: z.boolean().optional(),
-});
-export const signup = createServerFn({ method: "POST" })
-  .validator(signupInput.parse)
-  .handler(async ({ data }) => {
-    const { email, password, display_name, is_driver } = data;
-    const db = getDb();
-    if (db.users.find((u) => u.email === email)) throw new Error("Email already exists");
-    const password_hash = await bcrypt.hash(password, 10);
-    const id = uuidv4();
-    const newUser = {
-      id,
-      email,
-      password_hash,
-      display_name: display_name ?? null,
-      is_driver: !!is_driver,
-    };
-    db.users.push(newUser as DbUser);
-    saveDb(db);
-    return {
-      user: { id, email, display_name, is_driver: !!is_driver },
-      token: issueToken(id),
-    };
-  });
-
-const loginInput = z.object({
-  email: z.string().email(),
-  password: z.string(),
-  is_driver: z.boolean().optional(),
-});
-export const login = createServerFn({ method: "POST" })
-  .validator(loginInput.parse)
-  .handler(async ({ data }) => {
-    const { email, password, is_driver } = data;
-    const db = getDb();
-    const user = db.users.find((u) => u.email === email);
-    if (!user || !(await bcrypt.compare(password, user.password_hash)))
-      throw new Error("Invalid credentials");
-    if (is_driver !== undefined && !!user.is_driver !== !!is_driver) {
-      throw new Error(
-        is_driver
-          ? "This account is registered as a rider. Please use rider login."
-          : "This account is registered as a driver. Please use driver login.",
-      );
-    }
-    return {
-      user: {
-        id: user.id,
-        email: user.email,
-        display_name: user.display_name,
-        is_driver: !!user.is_driver,
-      },
-      token: issueToken(user.id),
-    };
-  });
-
 export const requestRide = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .validator(
     z.object({
-      rider_id: z.string(),
       pickup: z.any(),
       dropoff: z.any(),
-      fare: z.number(),
-      tier: z.string(),
+      fare: z.number().finite().nonnegative(),
+      tier: z.enum(["eco", "comfort", "smartpool", "black", "xl"]),
     }).parse,
   )
-  .handler(async ({ data }) => {
-    const { rider_id, pickup, dropoff, fare, tier } = data;
-    const db = getDb();
-    const trip = {
-      id: uuidv4(),
-      rider_id,
-      pickup,
-      dropoff,
-      fare,
-      tier,
-      status: "searching",
-      created_at: new Date().toISOString(),
-    };
-    db.trips.push(trip);
-    saveDb(db);
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: trip, error } = await supabaseAdmin
+      .from("account_records")
+      .insert({
+        user_id: context.userId,
+        kind: "trip",
+        details: {
+          rider_id: context.userId,
+          pickup: data.pickup,
+          dropoff: data.dropoff,
+          fare: data.fare,
+          tier: data.tier,
+          status: "searching",
+        },
+      })
+      .select("*")
+      .single();
+    if (error) throw new Error("Could not save your ride request.");
     return trip;
-  });
-
-export const fetchProfile = createServerFn({ method: "POST" })
-  .validator(z.object({ user_id: z.string() }).parse)
-  .handler(async ({ data }) => {
-    const db = getDb();
-    const user = db.users.find((u) => u.id === data.user_id);
-    if (!user) throw new Error("User not found");
-    const { password_hash, ...profile } = user;
-    return profile;
-  });
-
-export const updateProfile = createServerFn({ method: "POST" })
-  .validator(
-    z.object({
-      user_id: z.string(),
-      display_name: z.string(),
-      phone: z.string(),
-      quiet_mode: z.boolean(),
-    }).parse,
-  )
-  .handler(async ({ data }) => {
-    const db = getDb();
-    const user = db.users.find((u) => u.id === data.user_id);
-    if (!user) throw new Error("User not found");
-    user.display_name = data.display_name;
-    user.phone = data.phone;
-    user.quiet_mode = data.quiet_mode;
-    saveDb(db);
-    return { ok: true };
-  });
-
-export const fetchRecords = createServerFn({ method: "POST" })
-  .validator(z.object({ user_id: z.string(), kind: z.string() }).parse)
-  .handler(async ({ data }) => {
-    const db = getDb();
-    return db.records.filter((r) => r.user_id === data.user_id && r.kind === data.kind);
-  });
-
-export const saveRecord = createServerFn({ method: "POST" })
-  .validator(
-    z.object({
-      user_id: z.string(),
-      kind: z.string(),
-      details: z.any(),
-    }).parse,
-  )
-  .handler(async ({ data }) => {
-    const db = getDb();
-    const record = {
-      id: uuidv4(),
-      user_id: data.user_id,
-      kind: data.kind,
-      details: data.details,
-      created_at: new Date().toISOString(),
-    };
-    db.records.push(record);
-    saveDb(db);
-    return record;
-  });
-
-export const deleteRecord = createServerFn({ method: "POST" })
-  .validator(z.object({ user_id: z.string(), id: z.string() }).parse)
-  .handler(async ({ data }) => {
-    const db = getDb();
-    db.records = db.records.filter((r) => !(r.id === data.id && r.user_id === data.user_id));
-    saveDb(db);
-    return { ok: true };
   });
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -229,36 +93,99 @@ export async function parseIntent(text: string): Promise<ParsedIntent> {
   return { destination, quiet, bags, arriveBy, tier, summary: parts.join(" · ") };
 }
 
-export const fetchTripOffers = createServerFn({ method: "POST" }).handler(async () => {
-  const db = getDb();
-  const searching = db.trips.filter((t) => t.status === "searching");
-  return searching.map((t) => ({
-    id: t.id,
-    pickup: typeof t.pickup === "string" ? t.pickup : (t.pickup?.address ?? "Mission & 16th"),
-    dropoff: typeof t.dropoff === "string" ? t.dropoff : (t.dropoff?.address ?? "SFO Terminal 2"),
-    miles: 4.8,
-    minutes: 14,
-    payout: +(t.fare * 0.75).toFixed(2),
-    aiScore: 92,
-    reason: `Direct rider request for ${t.tier} service`,
-  }));
-});
+export const fetchTripOffers = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: driverRole, error: roleError } = await supabaseAdmin
+      .from("user_roles")
+      .select("user_id")
+      .eq("user_id", context.userId)
+      .eq("role", "driver")
+      .maybeSingle();
+    if (roleError) throw new Error("Could not verify your driver account.");
+    if (!driverRole) throw new Error("Forbidden: Driver account required.");
+
+    const { data: tripRecords, error } = await supabaseAdmin
+      .from("account_records")
+      .select("id,user_id,details")
+      .eq("kind", "trip")
+      .contains("details", { status: "searching" })
+      .neq("user_id", context.userId)
+      .order("created_at", { ascending: false })
+      .limit(100);
+    if (error) throw new Error("Could not load available trips.");
+
+    return tripRecords.flatMap((trip) => {
+      if (!trip.details || typeof trip.details !== "object" || Array.isArray(trip.details)) return [];
+      const details = trip.details as Record<string, unknown>;
+      const fare = Number(details["fare"]);
+      if (!Number.isFinite(fare)) return [];
+      const pickup = details["pickup"];
+      const dropoff = details["dropoff"];
+      const address = (value: unknown, fallback: string) => {
+        if (typeof value === "string") return value;
+        if (value && typeof value === "object" && "address" in value && typeof value.address === "string") {
+          return value.address;
+        }
+        return fallback;
+      };
+      return [{
+        id: trip.id,
+        pickup: address(pickup, "Pickup location"),
+        dropoff: address(dropoff, "Drop-off location"),
+        miles: 4.8,
+        minutes: 14,
+        payout: +(fare * 0.75).toFixed(2),
+        aiScore: 92,
+        reason: `Direct rider request for ${String(details["tier"] ?? "requested")} service`,
+      }];
+    });
+  });
 
 export const acceptTrip = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .validator(
     z.object({
-      trip_id: z.string(),
-      driver_id: z.string(),
+      trip_id: z.string().uuid(),
     }).parse,
   )
-  .handler(async ({ data }) => {
-    const db = getDb();
-    const trip = db.trips.find((t) => t.id === data.trip_id);
-    if (!trip) throw new Error("Trip not found");
-    trip.status = "accepted";
-    trip.driver_id = data.driver_id;
-    saveDb(db);
-    return { ok: true, trip };
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: driverRole, error: roleError } = await supabaseAdmin
+      .from("user_roles")
+      .select("user_id")
+      .eq("user_id", context.userId)
+      .eq("role", "driver")
+      .maybeSingle();
+    if (roleError) throw new Error("Could not verify your driver account.");
+    if (!driverRole) throw new Error("Forbidden: Driver account required.");
+
+    const { data: trip, error: tripError } = await supabaseAdmin
+      .from("account_records")
+      .select("id,user_id,details")
+      .eq("id", data.trip_id)
+      .eq("kind", "trip")
+      .maybeSingle();
+    if (tripError) throw new Error("Could not load this ride request.");
+    if (!trip || trip.user_id === context.userId || !trip.details || typeof trip.details !== "object" || Array.isArray(trip.details)) {
+      throw new Error("Trip request not found.");
+    }
+    const details = trip.details as Record<string, unknown>;
+    if (details["status"] !== "searching") throw new Error("This trip is no longer available.");
+
+    const { data: accepted, error: updateError } = await supabaseAdmin
+      .from("account_records")
+      .update({
+        details: { ...details, status: "accepted", driver_id: context.userId },
+      })
+      .eq("id", data.trip_id)
+      .contains("details", { status: "searching" })
+      .select("*")
+      .maybeSingle();
+    if (updateError) throw new Error("Could not accept this ride request.");
+    if (!accepted) throw new Error("This trip was accepted by another driver.");
+    return { ok: true, trip: accepted };
   });
 
 export async function analyzeFeedback(text: string): Promise<string[]> {

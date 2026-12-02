@@ -27,13 +27,14 @@ import { toast } from "sonner";
 import { AppShell, Panel } from "@/components/app/AppShell";
 import { MockMap } from "@/components/app/MockMap";
 import { USER_POS } from "@/lib/mock-data";
-import { clearSession } from "@/lib/local-auth";
+import { supabase } from "@/integrations/supabase/client";
 import {
   profileOptions,
   updateLocalProfile,
   saveRecord,
   recordsOptions,
   deleteRecord,
+  type AccountRecordKind,
 } from "@/services/account-api";
 import { cn } from "@/lib/utils";
 
@@ -61,7 +62,7 @@ export function AccountPage() {
   }
 
   async function logout() {
-    clearSession();
+    await supabase.auth.signOut();
     await qc.cancelQueries();
     qc.clear();
     void nav({ to: "/onboarding", replace: true });
@@ -187,7 +188,7 @@ export function AccountPage() {
   );
 }
 
-export function RecordsPage({ kind, title }: { kind: string; title: string }) {
+export function RecordsPage({ kind, title }: { kind: AccountRecordKind; title: string }) {
   const { data } = useSuspenseQuery(recordsOptions(kind));
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);

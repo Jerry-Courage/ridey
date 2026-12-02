@@ -16,8 +16,8 @@ import { Input } from "@/components/ui/input";
 import { Brand } from "@/components/app/AppShell";
 import city from "@/assets/ridey-city.jpg";
 import { cn } from "@/lib/utils";
-import { signup as signupFn, login as loginFn } from "@/services/api";
-import { saveSession } from "@/lib/local-auth";
+import { supabase } from "@/integrations/supabase/client";
+import { getCurrentAccountUser } from "@/services/account-api";
 import "@lovable.dev/cloud-auth-js/styles.css";
 
 export function AuthPage({
@@ -41,25 +41,79 @@ export function AuthPage({
   const [error, setError] = useState("");
 
   useEffect(() => {
-    // Check if user is logged in
-    const token = localStorage.getItem("ridey_token");
-    const user = localStorage.getItem("ridey_user");
-    if (token && user && !recovery && !forgot && !signup) {
-      void nav({ to: driver ? "/driver" : "/" });
-    }
+    if (recovery) return;
+    void getCurrentAccountUser().then((user) => {
+      if (user && !forgot && !signup) void nav({ to: user.is_driver ? "/driver" : "/" });
+    });
   }, [driver, nav, recovery, forgot, signup]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError("");
+    setMessage("");
     try {
-      const result = await (signup ? signupFn : loginFn)({
-        data: { email, password, display_name: name, is_driver: driver },
-      });
-      saveSession(result.user, result.token);
-      window.dispatchEvent(new Event("ridey-auth"));
+      if (forgot) {
+        const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: `${window.location.origin}/reset-password`,
+        });
+        if (resetError) throw resetError;
+        setMessage("If an account exists for that email, a password reset link is on its way.");
+        return;
+      }
 
+      if (recovery) {
+        const { error: updateError } = await supabase.auth.updateUser({ password });
+        if (updateError) throw updateError;
+        setMessage("Your password has been updated. You can now log in.");
+        await supabase.auth.signOut();
+        await nav({ to: driver ? "/driver-login" : "/login", replace: true });
+        return;
+      }
+
+      if (signup) {
+        const { data, error: signupError } = await supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            data: { display_name: name, account_type: driver ? "driver" : "rider" },
+          },
+        });
+        if (signupError) throw signupError;
+        if (!data.session) {
+          setMessage("Check your email to confirm your account, then return here to log in.");
+          return;
+        }
+        if (driver) {
+          const { error: enrollError } = await supabase.rpc("enroll_driver");
+          if (enrollError) throw enrollError;
+        }
+      } else {
+        const { data, error: loginError } = await supabase.auth.signInWithPassword({ email, password });
+        if (loginError) throw loginError;
+        const accountType = data.user.user_metadata["account_type"];
+        const { data: roles, error: roleError } = await supabase
+          .from("user_roles")
+          .select("role")
+          .eq("user_id", data.user.id);
+        if (roleError) throw roleError;
+        const hasDriverRole = roles.some(({ role }) => role === "driver");
+        const isDriverAccount = accountType === "driver" || hasDriverRole;
+
+        if (driver && accountType === "driver" && !hasDriverRole) {
+          const { error: enrollError } = await supabase.rpc("enroll_driver");
+          if (enrollError) throw enrollError;
+        } else if (driver !== isDriverAccount) {
+          await supabase.auth.signOut();
+          throw new Error(
+            driver
+              ? "This account is registered as a rider. Please use rider login."
+              : "This account is registered as a driver. Please use driver login.",
+          );
+        }
+      }
+
+      window.dispatchEvent(new Event("ridey-account-refresh"));
       await nav({ to: driver ? "/driver" : "/" });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Please try again.");
@@ -141,7 +195,7 @@ export function AuthPage({
           </p>
 
           <form onSubmit={submit} className="space-y-5">
-            {signup && (
+              {signup && (
               <div className="space-y-2">
                 <label className="text-sm font-bold tracking-tight text-foreground ml-1">
                   Full name
@@ -156,7 +210,7 @@ export function AuthPage({
                 />
               </div>
             )}
-            <div className="space-y-2">
+            {!recovery && <div className="space-y-2">
               <label className="text-sm font-bold tracking-tight text-foreground ml-1">
                 Email address
               </label>
@@ -169,17 +223,17 @@ export function AuthPage({
                 className="h-14 rounded-2xl bg-muted/30 border-white/5 px-5 text-base focus:ring-2 focus:ring-primary/20"
                 placeholder="you@example.com"
               />
-            </div>
-            <div className="space-y-2">
+            </div>}
+            {!forgot && <div className="space-y-2">
               <label className="text-sm font-bold tracking-tight text-foreground ml-1">
-                Password
+                  {recovery ? "New password" : "Password"}
               </label>
               <div className="relative">
                 <Input
                   type={show ? "text" : "password"}
                   required
                   minLength={8}
-                  autoComplete={signup ? "new-password" : "current-password"}
+                  autoComplete={signup || recovery ? "new-password" : "current-password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="h-14 rounded-2xl bg-muted/30 border-white/5 px-5 pr-14 text-base focus:ring-2 focus:ring-primary/20"
@@ -195,7 +249,21 @@ export function AuthPage({
                   {show ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                 </Button>
               </div>
-            </div>
+            </div>}
+
+            {!signup && !forgot && !recovery && (
+              <div className="-mt-2 text-right">
+                <Link className="text-sm font-semibold text-primary hover:underline" to="/forgot-password">
+                  Forgot password?
+                </Link>
+              </div>
+            )}
+
+            {message && (
+              <div className="rounded-2xl border border-primary/20 bg-primary/10 p-4 text-sm font-semibold text-foreground">
+                {message}
+              </div>
+            )}
 
             {error && (
               <div className="flex items-center gap-3 p-4 rounded-2xl bg-destructive/10 border border-destructive/20 text-destructive text-sm font-semibold animate-slide-up">
@@ -209,12 +277,20 @@ export function AuthPage({
               type="submit"
               className="h-14 w-full rounded-2xl font-display font-bold text-base shadow-xl shadow-primary/20 bg-brand group"
             >
-              {busy ? "Processing…" : signup ? "Create account" : "Log in"}
+              {busy
+                ? "Processing…"
+                : forgot
+                  ? "Send reset link"
+                  : recovery
+                    ? "Update password"
+                    : signup
+                      ? "Create account"
+                      : "Log in"}
               <ArrowRight className="ml-2 h-5 w-5 transition-transform group-hover:translate-x-1" />
             </Button>
           </form>
 
-          <p className="mt-10 text-center text-sm font-medium text-muted-foreground leading-relaxed">
+          {!forgot && !recovery && <p className="mt-10 text-center text-sm font-medium text-muted-foreground leading-relaxed">
             {signup ? "Already have an account?" : "New to Ridey?"}
             <Link
               className="ml-1.5 font-bold text-primary hover:underline"
@@ -230,7 +306,7 @@ export function AuthPage({
             >
               {signup ? "Log in" : "Join now"}
             </Link>
-          </p>
+          </p>}
         </div>
       </main>
     </div>

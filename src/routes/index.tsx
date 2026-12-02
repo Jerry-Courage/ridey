@@ -26,15 +26,14 @@ import city from "@/assets/ridey-city.jpg";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { useAccount } from "@/context/account-context";
-import { getStoredToken, getStoredUser } from "@/lib/local-auth";
+import { getCurrentAccountUser } from "@/services/account-api";
 import type { ParsedIntent } from "@/lib/types";
 
 export const Route = createFileRoute("/")({
   ssr: false,
   beforeLoad: async () => {
-    const token = getStoredToken();
-    const user = getStoredUser();
-    if (!token || !user) throw redirect({ to: "/onboarding" });
+    const user = await getCurrentAccountUser();
+    if (!user) throw redirect({ to: "/onboarding" });
     if (user.is_driver) throw redirect({ to: "/driver" });
   },
   head: () => ({

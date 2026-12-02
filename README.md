@@ -1,54 +1,72 @@
-# HaloRide AI
+# Ridey
 
-Build a complete, premium, responsive frontend for an AI-powered ride-hailing app (like a next-gen Uber with breakthrough AI capabilities). The frontend should feature all screens with rich interactive states, modern glassmorphic/dark-mode aesthetic, micro-animations, and clean modular code with well-structured mock data and service hooks so a backend can easily be plugged in later.
+Ridey is an AI-assisted mobility platform for booking local rides. This repository contains the Expo mobile app and a companion web client. Riders can request a trip and track its progress; drivers apply for verification before accepting rides; administrators review driver documents and configure local fares.
 
-Key screens & flows to include:
-1. Home / Map Dashboard:
-   - Interactive map view (using Leaflet / Mapbox mock with animated driver pins, route drawing, and pickup radius).
-   - Prominent quick actions, saved locations (Home, Work, Airport), and current location beacon.
-   - Dual booking modes: Traditional search + 'AI Copilot' Conversational / Voice dispatch bar ('Book me a quiet ride to SFO with 2 bags arriving by 4:15 PM').
+## What Ridey includes
 
-2. Ride Discovery & AI Price Predictor:
-   - Vehicle tier selector (Eco, Comfort, AI SmartPool, Black VIP, XL) with transparent price breakdowns (Base, Driver share, Fuel, Platform fee).
-   - 'AI Fare Forecaster & Smart Lock': Live interactive graph showing price forecast over next 45 mins ('Wait 6 mins to save $12' or 'Walk 2 blocks to save $7').
-   - Ride personalization toggles: Quiet Mode (no music/chat), Temperature (Cool, Warm), Luggage assist, Pet friendly.
+- Rider and driver experiences in one Expo app, with role choice during onboarding.
+- Driver onboarding with identity, licence, and vehicle details, private document uploads, and admin approval before dispatch access.
+- Destination search, route previews, vehicle selection, and fare estimates in the pickup area's configured currency.
+- Ride dispatch from driver acceptance through pickup, trip completion, and live foreground location updates.
+- Direct post-trip settlement between rider and driver by cash or mobile money; Ridey does not process payments.
+- Ride Copilot for preference-aware trip planning, with an optional AI provider and a local rules-based fallback.
+- A companion responsive web client in the repository root.
 
-3. Smart Curb-Aware Pickup:
-   - Visual pickup guidance with walking path to the optimal curb zone, gate, or illuminated landmark to eliminate the '5-minute pickup dance'.
-   - Live ETA countdown and driver approach radar.
+## Repository layout
 
-4. Active Ride HUD & Safety Sentinel:
-   - Live turn-by-turn route progress and simulated moving car along the path.
-   - Driver card with verified photo, EV model, rating, direct call/chat drawer.
-   - 'AI Safety Sentinel': Active anomaly detection monitor (displays route compliance, silent emergency check-in trigger, and discrete one-tap share live trip with trusted contacts).
+| Path | Contents |
+| --- | --- |
+| `uber/` | Expo SDK 54 / React Native mobile app and its API routes |
+| `uber/database/migrations/` | Additive PostgreSQL migrations for the mobile ride flow |
+| `uber/docs/` | Local trip testing and driver onboarding guidance |
+| `src/` | TanStack Start / React web client |
 
-5. Driver Mode / Dual Toggle:
-   - Quick toggle to switch between Rider view and Driver Partner view (showing AI demand heatmaps, earnings calculator with algorithmic transparency, and smart trip offers).
+## Run the mobile app
 
-6. Trip Completion & Smart Receipt:
-   - Honest breakdown receipt (exact driver payout vs platform fee), driver tipping with custom presets, and AI feedback analyzer (transcribes speech or tags issues without canned menus).
+Requirements: Node.js, npm, a Neon PostgreSQL database, and a Clerk development application.
 
-Design specs:
-- Sleek, high-contrast dark/light modern UI with dark slate / midnight navy base, electric emerald and vibrant cyan accents, tactile buttons, smooth bottom sheets, and responsive mobile-first shell (works great on mobile and desktop).
-- Modular architecture with clean TypeScript interfaces, context/hooks for state, mock API stores, and designated placeholders ready for Lovable Cloud / Supabase backend integration.
+```powershell
+cd uber
+npm ci
+Copy-Item .env.example .env.local
+```
 
-This project was built with [Lovable](https://lovable.dev).
+Set the local configuration values in `uber/.env.local` (see [mobile setup](uber/README.md)). Apply the ride-flow schema if needed, then start Expo:
 
-## Build with Lovable
+```powershell
+npm run db:migrate:ride-flow
+npx expo start --lan --go
+```
 
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/cc179992-e201-4f2e-a012-4534187e8c82).
+Scan the QR code with Expo Go. For LAN preview, the phone and computer must be able to reach each other on the same Wi-Fi. A tunnel preview is available with `npx expo start --tunnel --go` when local network routing is blocked.
 
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
+## Run the web client
 
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+From the repository root:
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
+npm install
 npm run dev
 ```
+
+The root web app has its own environment and service configuration; see its deployment settings before connecting it to production data.
+
+## Driver and ride testing
+
+Use separate Clerk accounts for the administrator, driver, and rider. The admin reviews each required driver document before approving the application. Then the driver can go online, accept a rider request, mark arrival, start and complete the trip, and confirm the rider's cash or mobile-money payment report.
+
+Follow the step-by-step [local ride test](uber/docs/local-ride-test.md). Use non-sensitive test documents during development.
+
+## Configuration and security
+
+The mobile app uses Clerk for authentication, Neon Postgres for application data, and Geoapify for place lookup and route estimates. Local driver-document testing can use private development storage; production requires private object storage and server-side credentials. The [mobile README](uber/README.md) lists required and optional environment variable names.
+
+Never commit `.env`, `.env.local`, service credentials, private driver documents, or real identity information. Client-prefixed Expo variables are bundled into the app; keep secret keys and database credentials server-side.
+
+## Current scope
+
+Expo Go is for local development, not production hosting. Driver location updates are foreground-only, and push notifications/background tracking are not implemented. Configure and review launch-country fares before real rides; local test rates are not a live market-price feed.
+
+## License
+
+No open-source license has been added yet. All rights remain with the project owner unless a license is added.

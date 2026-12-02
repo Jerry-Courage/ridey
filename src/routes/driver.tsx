@@ -21,15 +21,14 @@ import { DEMAND, USER_POS } from "@/lib/mock-data";
 import { fetchTripOffers, acceptTrip } from "@/services/api";
 import { cn } from "@/lib/utils";
 import { useAccount } from "@/context/account-context";
-import { getStoredToken, getStoredUser } from "@/lib/local-auth";
+import { getCurrentAccountUser } from "@/services/account-api";
 import type { TripOffer } from "@/lib/types";
 
 export const Route = createFileRoute("/driver")({
   ssr: false,
   beforeLoad: async () => {
-    const token = getStoredToken();
-    const user = getStoredUser();
-    if (!token || !user) throw redirect({ to: "/driver-onboarding" });
+    const user = await getCurrentAccountUser();
+    if (!user) throw redirect({ to: "/driver-onboarding" });
     if (!user.is_driver) throw redirect({ to: "/" });
   },
   head: () => ({
@@ -60,7 +59,7 @@ function DriverPage() {
 
   async function accept(oId: string) {
     try {
-      await acceptTrip({ data: { trip_id: oId, driver_id: user?.id ?? "driver" } });
+      await acceptTrip({ data: { trip_id: oId } });
       setOffers(offers.filter((x) => x.id !== oId));
       toast.success("Route Locked & Accepted");
     } catch {
