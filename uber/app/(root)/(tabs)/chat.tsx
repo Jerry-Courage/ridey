@@ -3,18 +3,24 @@ import { router, useLocalSearchParams } from "expo-router";
 import {
   ArrowRight,
   ArrowUp,
+  ArrowUpRight,
   Bike,
   CarFront,
   Check,
+  ChevronDown,
   Clock3,
   History,
   LocateFixed,
+  Luggage,
+  Map as MapIcon,
   MapPin,
   Navigation,
-  RotateCcw,
+  PawPrint,
   Route,
   Search,
   Sparkles,
+  SquarePen,
+  VolumeX,
   type LucideIcon,
 } from "lucide-react-native";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -74,6 +80,11 @@ const VEHICLE_ICONS: Record<VehicleType, LucideIcon> = {
   bike: Bike,
   keke: Navigation,
 };
+
+const STARTER_ICONS: LucideIcon[] = [Luggage, VolumeX, Bike, PawPrint];
+
+const openPickupPicker = () =>
+  router.push({ pathname: "/(root)/find-ride", params: { pickupOnly: "1" } });
 
 const REFINEMENTS = [
   { label: "Make it quiet", prompt: "Make it a quiet ride" },
@@ -332,6 +343,8 @@ export default function Chat() {
     lastMessage.kind === "text" &&
     !lastMessage.tone;
 
+  const showRecents = !thinking && (messages.length === 0 || askingForPlace) && recents.length > 0;
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: palette.canvas }} edges={["top"]}>
       <KeyboardAvoidingView
@@ -345,38 +358,35 @@ export default function Chat() {
             { borderBottomColor: messages.length ? palette.border : "transparent" },
           ]}
         >
-          <CopilotOrb size={40} />
+          <CopilotOrb size={36} />
           <View style={{ flex: 1 }}>
-            <Text style={[styles.headerTitle, { color: palette.text }]}>Ride Copilot</Text>
+            <Text style={[styles.headerTitle, { color: palette.text }]}>Copilot</Text>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Update pickup to my current location"
-              onPress={() => void ensurePickupFromHeader()}
+              accessibilityLabel="Change pickup location"
+              onPress={openPickupPicker}
               hitSlop={6}
               style={styles.pickupRow}
             >
-              <LocateFixed size={12} color={palette.brandText} strokeWidth={2.4} />
+              <View style={[styles.pickupDot, { borderColor: palette.brand }]} />
               <Text style={[styles.headerSub, { color: palette.muted }]} numberOfLines={1}>
-                {userAddress ? `Pickup · ${userAddress}` : "Tap to set pickup location"}
+                {userAddress ? `From ${shortPlace(userAddress)}` : "Set your pickup"}
               </Text>
+              <ChevronDown size={13} color={palette.muted} strokeWidth={2.4} />
             </Pressable>
           </View>
           {messages.length ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Start a new conversation"
+              accessibilityLabel="Start a new chat"
               onPress={startOver}
+              hitSlop={6}
               style={({ pressed }) => [
-                styles.newChat,
-                {
-                  backgroundColor: palette.card,
-                  borderColor: palette.border,
-                  opacity: pressed ? 0.7 : 1,
-                },
+                styles.iconButton,
+                { backgroundColor: palette.raised, opacity: pressed ? 0.7 : 1 },
               ]}
             >
-              <RotateCcw size={15} color={palette.text} strokeWidth={2.3} />
-              <Text style={[styles.newChatText, { color: palette.text }]}>New</Text>
+              <SquarePen size={18} color={palette.text} strokeWidth={2.2} />
             </Pressable>
           ) : null}
         </View>
@@ -384,24 +394,22 @@ export default function Chat() {
         <ScrollView
           ref={scrollRef}
           style={{ flex: 1 }}
-          contentContainerStyle={styles.thread}
+          contentContainerStyle={[styles.thread, !messages.length && { flexGrow: 1 }]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive"
           showsVerticalScrollIndicator={false}
-          onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
+          onContentSizeChange={() =>
+            messages.length && scrollRef.current?.scrollToEnd({ animated: true })
+          }
         >
           {messages.length === 0 ? (
-            <Welcome
-              firstName={firstName}
-              recents={recents}
-              onPrompt={(prompt) => void send(prompt)}
-              onRecent={(place) => void pickRecent(place)}
-            />
+            <Welcome firstName={firstName} onPrompt={(prompt) => void send(prompt)} />
           ) : (
-            messages.map((message) => (
+            messages.map((message, index) => (
               <MessageView
                 key={message.id}
                 message={message}
+                showName={message.role === "assistant" && messages[index - 1]?.role !== "assistant"}
                 busy={!!thinking}
                 onChoosePlace={(purpose, index, place) =>
                   void choosePlace(message.id, purpose, index, place)
@@ -415,11 +423,13 @@ export default function Chat() {
               />
             ))
           )}
-          {thinking ? <Typing label={thinking} /> : null}
+          {thinking ? (
+            <Typing label={thinking} showName={lastMessage?.role !== "assistant"} />
+          ) : null}
         </ScrollView>
 
         {/* Quick replies */}
-        {showRefinements || (askingForPlace && recents.length) ? (
+        {showRefinements || showRecents ? (
           <ScrollView
             horizontal
             keyboardShouldPersistTaps="handled"
@@ -453,24 +463,22 @@ export default function Chat() {
         ) : null}
 
         {/* Composer */}
-        <View style={[styles.composerWrap, { backgroundColor: palette.canvas }]}>
+        <View style={styles.composerWrap}>
           <View
             style={[
               styles.composer,
-              { backgroundColor: palette.card, borderColor: palette.border },
+              { backgroundColor: palette.card, borderColor: palette.strongBorder },
             ]}
           >
             <TextInput
               ref={inputRef}
               value={draft}
               onChangeText={setDraft}
-              placeholder={
-                messages.length ? "Reply to Copilot…" : "Where to, and how should it feel?"
-              }
+              placeholder={messages.length ? "Reply to Copilot" : "Where are you going?"}
               placeholderTextColor={palette.faint}
               multiline
               maxLength={600}
-              accessibilityLabel="Message Ride Copilot"
+              accessibilityLabel="Message Copilot"
               style={[styles.input, { color: palette.text }]}
               onSubmitEditing={() => void send(draft)}
               submitBehavior="submit"
@@ -490,28 +498,16 @@ export default function Chat() {
               ]}
             >
               <ArrowUp
-                size={20}
+                size={19}
                 color={draft.trim() && !thinking ? palette.onBrand : palette.faint}
                 strokeWidth={2.6}
               />
             </Pressable>
           </View>
-          <Text style={[styles.disclaimer, { color: palette.faint }]}>
-            Nothing is booked until you confirm.
-          </Text>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
-
-  async function ensurePickupFromHeader() {
-    if (thinking) return;
-    setThinking("Finding your location…");
-    const place = await currentPlace().catch(() => null);
-    setThinking(null);
-    if (place) setUserLocation(place);
-    else reply('I couldn\'t get your location. Tell me where to pick you up, like "from Osu".');
-  }
 }
 
 // ---------- Pieces ----------
@@ -523,107 +519,86 @@ function CopilotOrb({ size = 32 }: { size?: number }) {
       style={{
         alignItems: "center",
         backgroundColor: palette.brand,
-        borderRadius: size * 0.38,
+        borderRadius: size / 2,
         height: size,
         justifyContent: "center",
         width: size,
       }}
     >
-      <Sparkles size={size * 0.48} color={palette.onBrand} strokeWidth={2.2} />
+      <Sparkles size={size * 0.5} color={palette.onBrand} strokeWidth={2.2} />
+    </View>
+  );
+}
+
+function AssistantName() {
+  const palette = usePalette();
+  return (
+    <View style={styles.botName}>
+      <CopilotOrb size={20} />
+      <Text style={[styles.botNameText, { color: palette.muted }]}>Copilot</Text>
     </View>
   );
 }
 
 function Welcome({
   firstName,
-  recents,
   onPrompt,
-  onRecent,
 }: {
   firstName?: string | null;
-  recents: Place[];
   onPrompt: (prompt: string) => void;
-  onRecent: (place: Place) => void;
 }) {
   const palette = usePalette();
   return (
-    <View style={{ paddingTop: 18 }}>
-      <CopilotOrb size={58} />
-      <Text style={[styles.welcomeTitle, { color: palette.text }]}>
-        {firstName ? `Hi ${firstName}, where to?` : "Where to?"}
-      </Text>
-      <Text style={[styles.welcomeBody, { color: palette.muted }]}>
-        Tell me where you're going and how you like to ride. I'll find the place, check the fare and
-        get it ready for you to confirm.
-      </Text>
-
-      {recents.length ? (
-        <>
-          <Text style={[styles.welcomeLabel, { color: palette.faint }]}>GO AGAIN</Text>
-          <View style={{ gap: 8 }}>
-            {recents.map((place) => (
-              <Pressable
-                key={place.address}
-                accessibilityRole="button"
-                onPress={() => onRecent(place)}
-                style={({ pressed }) => [
-                  styles.recent,
-                  {
-                    backgroundColor: palette.card,
-                    borderColor: palette.border,
-                    opacity: pressed ? 0.8 : 1,
-                  },
-                ]}
-              >
-                <View style={[styles.recentIcon, { backgroundColor: palette.raised }]}>
-                  <History size={16} color={palette.muted} strokeWidth={2.2} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.recentTitle, { color: palette.text }]} numberOfLines={1}>
-                    {place.title}
-                  </Text>
-                  {place.subtitle ? (
-                    <Text style={[styles.recentSub, { color: palette.muted }]} numberOfLines={1}>
-                      {place.subtitle}
-                    </Text>
-                  ) : null}
-                </View>
-                <ArrowRight size={16} color={palette.faint} />
-              </Pressable>
-            ))}
-          </View>
-        </>
-      ) : null}
-
-      <Text style={[styles.welcomeLabel, { color: palette.faint }]}>TRY ASKING</Text>
-      <View style={styles.starterGrid}>
-        {STARTER_PROMPTS.map((item) => (
-          <Pressable
-            key={item.label}
-            accessibilityRole="button"
-            onPress={() => onPrompt(item.prompt)}
-            style={({ pressed }) => [
-              styles.starter,
-              {
-                backgroundColor: palette.card,
-                borderColor: palette.border,
-                opacity: pressed ? 0.8 : 1,
-              },
-            ]}
-          >
-            <Text style={[styles.starterLabel, { color: palette.brandText }]}>{item.label}</Text>
-            <Text style={[styles.starterPrompt, { color: palette.text }]} numberOfLines={3}>
-              "{item.prompt}"
-            </Text>
-          </Pressable>
-        ))}
+    <View style={styles.welcome}>
+      <View style={{ alignItems: "center" }}>
+        <CopilotOrb size={56} />
+        <Text style={[styles.welcomeTitle, { color: palette.text }]}>
+          {firstName ? `Where to, ${firstName}?` : "Where to?"}
+        </Text>
+        <Text style={[styles.welcomeBody, { color: palette.muted }]}>
+          Say where you're going and how you like to ride. I'll find the place, price it and get it
+          ready for you to book.
+        </Text>
       </View>
+
+      <View style={{ gap: 8, marginTop: 28 }}>
+        {STARTER_PROMPTS.map((item, index) => {
+          const Icon = STARTER_ICONS[index] ?? Sparkles;
+          return (
+            <Pressable
+              key={item.label}
+              accessibilityRole="button"
+              accessibilityLabel={item.prompt}
+              onPress={() => onPrompt(item.prompt)}
+              style={({ pressed }) => [
+                styles.starter,
+                {
+                  backgroundColor: pressed ? palette.raised : palette.card,
+                  borderColor: palette.border,
+                },
+              ]}
+            >
+              <View style={[styles.starterIcon, { backgroundColor: palette.tone.brand.bg }]}>
+                <Icon size={16} color={palette.brandText} strokeWidth={2.2} />
+              </View>
+              <Text style={[styles.starterText, { color: palette.text }]} numberOfLines={1}>
+                {item.prompt}
+              </Text>
+              <ArrowUpRight size={16} color={palette.faint} strokeWidth={2.2} />
+            </Pressable>
+          );
+        })}
+      </View>
+      <Text style={[styles.footnote, { color: palette.faint }]}>
+        Nothing is booked until you confirm.
+      </Text>
     </View>
   );
 }
 
 function MessageView({
   message,
+  showName,
   busy,
   onChoosePlace,
   onUseLocation,
@@ -631,6 +606,7 @@ function MessageView({
   onBook,
 }: {
   message: CopilotMessage;
+  showName: boolean;
   busy: boolean;
   onChoosePlace: (purpose: "destination" | "pickup", index: number, place: Place) => void;
   onUseLocation: () => void;
@@ -641,8 +617,8 @@ function MessageView({
   if (message.role === "user") {
     return (
       <View style={styles.userRow}>
-        <View style={[styles.userBubble, { backgroundColor: palette.brand }]}>
-          <Text style={[styles.userText, { color: palette.onBrand }]}>{message.text}</Text>
+        <View style={[styles.userBubble, { backgroundColor: palette.tone.brand.bg }]}>
+          <Text style={[styles.userText, { color: palette.text }]}>{message.text}</Text>
         </View>
       </View>
     );
@@ -651,25 +627,12 @@ function MessageView({
   let body: ReactNode = null;
   switch (message.kind) {
     case "text":
-      body = (
-        <View
-          style={[
-            styles.botBubble,
-            {
-              backgroundColor: message.tone ? palette.tone.danger.bg : palette.card,
-              borderColor: message.tone ? "transparent" : palette.border,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.botText,
-              { color: message.tone ? palette.tone.danger.fg : palette.text },
-            ]}
-          >
-            {message.text}
-          </Text>
+      body = message.tone ? (
+        <View style={[styles.alert, { backgroundColor: palette.tone.danger.bg }]}>
+          <Text style={[styles.botText, { color: palette.tone.danger.fg }]}>{message.text}</Text>
         </View>
+      ) : (
+        <Text style={[styles.botText, { color: palette.text }]}>{message.text}</Text>
       );
       break;
     case "plan":
@@ -682,21 +645,36 @@ function MessageView({
       break;
     case "needsPickup":
       body = (
-        <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
+        <View style={{ gap: 12 }}>
           <Text style={[styles.botText, { color: palette.text }]}>
-            I need your pickup point to price this trip.
+            Where should I pick you up? I need it to price this trip.
           </Text>
-          <Button
-            label={message.resolved ? "Location shared" : "Use my current location"}
-            icon={message.resolved ? Check : LocateFixed}
-            size="sm"
-            disabled={message.resolved || busy}
-            onPress={onUseLocation}
-            style={{ marginTop: 12 }}
-          />
-          <Text style={[styles.cardHint, { color: palette.muted }]}>
-            Or type where to pick you up, like "from Osu Oxford Street".
-          </Text>
+          {message.resolved ? (
+            <View style={styles.resolvedRow}>
+              <Check size={15} color={palette.brandText} strokeWidth={2.6} />
+              <Text style={[styles.resolvedText, { color: palette.brandText }]}>Pickup set</Text>
+            </View>
+          ) : (
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <Button
+                label="Use my location"
+                icon={LocateFixed}
+                size="sm"
+                disabled={busy}
+                onPress={onUseLocation}
+                style={{ flex: 1 }}
+              />
+              <Button
+                label="Pick on map"
+                icon={MapIcon}
+                size="sm"
+                variant="secondary"
+                disabled={busy}
+                onPress={openPickupPicker}
+                style={{ flex: 1 }}
+              />
+            </View>
+          )}
         </View>
       );
       break;
@@ -712,9 +690,9 @@ function MessageView({
       break;
   }
   return (
-    <View style={styles.botRow}>
-      <CopilotOrb size={26} />
-      <View style={{ flex: 1, maxWidth: 520 }}>{body}</View>
+    <View style={styles.botBlock}>
+      {showName ? <AssistantName /> : null}
+      {body}
     </View>
   );
 }
@@ -774,7 +752,7 @@ function PlanCard({
   return (
     <View style={[styles.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
       <View style={styles.cardHead}>
-        <Route size={15} color={palette.brandText} strokeWidth={2.4} />
+        <Route size={14} color={palette.brandText} strokeWidth={2.4} />
         <Text style={[styles.cardEyebrow, { color: palette.brandText }]}>RIDE PLAN</Text>
       </View>
       <RouteLines
@@ -806,14 +784,10 @@ function PlacesCard({
   const resolved = message.selected != null;
   const places = resolved ? [message.places[message.selected!]] : message.places;
   return (
-    <View style={{ gap: 8 }}>
-      <View
-        style={[styles.botBubble, { backgroundColor: palette.card, borderColor: palette.border }]}
-      >
-        <Text style={[styles.botText, { color: palette.text }]}>
-          {placesPrompt(message.purpose, message.query, message.places.length)}
-        </Text>
-      </View>
+    <View style={{ gap: 10 }}>
+      <Text style={[styles.botText, { color: palette.text }]}>
+        {placesPrompt(message.purpose, message.query, message.places.length)}
+      </Text>
       <View
         style={[styles.placeList, { backgroundColor: palette.card, borderColor: palette.border }]}
       >
@@ -831,7 +805,7 @@ function PlacesCard({
                   borderTopColor: palette.border,
                   borderTopWidth: StyleSheet.hairlineWidth,
                 },
-                { opacity: pressed ? 0.7 : 1 },
+                pressed && { backgroundColor: palette.raised },
               ]}
             >
               <View
@@ -860,20 +834,23 @@ function PlacesCard({
             </Pressable>
           );
         })}
-        {!resolved && message.purpose === "destination" ? (
+        {!resolved ? (
           <Pressable
             accessibilityRole="button"
-            onPress={() => router.push("/(root)/find-ride")}
-            style={[
+            onPress={() =>
+              message.purpose === "pickup" ? openPickupPicker() : router.push("/(root)/find-ride")
+            }
+            style={({ pressed }) => [
               styles.place,
               { borderTopColor: palette.border, borderTopWidth: StyleSheet.hairlineWidth },
+              pressed && { backgroundColor: palette.raised },
             ]}
           >
             <View style={[styles.placeIcon, { backgroundColor: palette.raised }]}>
               <Search size={15} color={palette.muted} strokeWidth={2.2} />
             </View>
-            <Text style={[styles.placeSub, { color: palette.muted, flex: 1 }]}>
-              Not here? Search the map instead
+            <Text style={[styles.placeSub, { color: palette.muted, flex: 1, marginTop: 0 }]}>
+              Not here? Search or pick on the map
             </Text>
           </Pressable>
         ) : null}
@@ -903,7 +880,7 @@ function QuoteCard({
     >
       <View style={{ padding: 16, gap: 16 }}>
         <View style={styles.cardHead}>
-          <Check size={15} color={palette.brandText} strokeWidth={2.6} />
+          <Check size={14} color={palette.brandText} strokeWidth={2.6} />
           <Text style={[styles.cardEyebrow, { color: palette.brandText }]}>READY TO BOOK</Text>
         </View>
         <RouteLines
@@ -911,7 +888,7 @@ function QuoteCard({
           to={message.destination.title ?? shortPlace(message.destination.address)}
           palette={palette}
         />
-        <View style={styles.fareRow}>
+        <View style={[styles.fareRow, { backgroundColor: palette.raised }]}>
           <View>
             <Text style={[styles.fareLabel, { color: palette.muted }]}>Estimated fare</Text>
             <Text style={[styles.fare, { color: palette.text }]}>
@@ -933,7 +910,7 @@ function QuoteCard({
             </View>
           </View>
         </View>
-        <View style={[styles.segment, { backgroundColor: palette.raised }]}>
+        <View style={styles.segment}>
           {(Object.keys(VEHICLE_LABELS) as VehicleType[]).map((option) => {
             const active = option === vehicle;
             const Icon = VEHICLE_ICONS[option];
@@ -945,10 +922,9 @@ function QuoteCard({
                 onPress={() => onVehicle(option)}
                 style={[
                   styles.segmentItem,
-                  active && {
-                    backgroundColor: palette.card,
-                    borderColor: palette.border,
-                    borderWidth: 1,
+                  {
+                    backgroundColor: active ? palette.tone.brand.bg : "transparent",
+                    borderColor: active ? palette.brand : palette.border,
                   },
                 ]}
               >
@@ -974,8 +950,8 @@ function QuoteCard({
           </View>
         ) : null}
       </View>
-      <View style={[styles.quoteFooter, { borderTopColor: palette.border }]}>
-        <Button label="Review and book" icon={ArrowRight} onPress={onBook} />
+      <View style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
+        <Button label="Review and book" icon={ArrowRight} size="lg" onPress={onBook} />
       </View>
     </View>
   );
@@ -997,7 +973,10 @@ function QuickReply({
       onPress={onPress}
       style={({ pressed }) => [
         styles.quickReply,
-        { backgroundColor: palette.card, borderColor: palette.border, opacity: pressed ? 0.75 : 1 },
+        {
+          backgroundColor: pressed ? palette.raised : palette.card,
+          borderColor: palette.border,
+        },
       ]}
     >
       {Icon ? <Icon size={14} color={palette.muted} strokeWidth={2.2} /> : null}
@@ -1006,7 +985,7 @@ function QuickReply({
   );
 }
 
-function Typing({ label }: { label: string }) {
+function Typing({ label, showName }: { label: string; showName: boolean }) {
   const palette = usePalette();
   const dots = useRef([0, 1, 2].map(() => new Animated.Value(0.3))).current;
   useEffect(() => {
@@ -1029,15 +1008,9 @@ function Typing({ label }: { label: string }) {
     return () => animations.forEach((animation) => animation.stop());
   }, [dots]);
   return (
-    <View style={styles.botRow} accessibilityLiveRegion="polite" accessibilityLabel={label}>
-      <CopilotOrb size={26} />
-      <View
-        style={[
-          styles.botBubble,
-          styles.typing,
-          { backgroundColor: palette.card, borderColor: palette.border },
-        ]}
-      >
+    <View style={styles.botBlock} accessibilityLiveRegion="polite" accessibilityLabel={label}>
+      {showName ? <AssistantName /> : null}
+      <View style={styles.typing}>
         <View style={{ flexDirection: "row", gap: 4 }}>
           {dots.map((dot, index) => (
             <Animated.View
@@ -1063,79 +1036,69 @@ const styles = StyleSheet.create({
     paddingTop: 8,
   },
   headerTitle: { fontFamily: FONT.extrabold, fontSize: 17, letterSpacing: -0.2 },
-  pickupRow: { alignItems: "center", flexDirection: "row", gap: 5, marginTop: 2 },
-  headerSub: { flexShrink: 1, fontFamily: FONT.medium, fontSize: 12.5 },
-  newChat: {
+  pickupRow: { alignItems: "center", flexDirection: "row", gap: 6, marginTop: 2 },
+  pickupDot: { borderRadius: 4, borderWidth: 2, height: 8, width: 8 },
+  headerSub: { flexShrink: 1, fontFamily: FONT.medium, fontSize: 13 },
+  iconButton: {
     alignItems: "center",
-    borderRadius: 13,
-    borderWidth: 1,
-    flexDirection: "row",
-    gap: 6,
-    height: 38,
-    paddingHorizontal: 12,
+    borderRadius: 20,
+    height: 40,
+    justifyContent: "center",
+    width: 40,
   },
-  newChatText: { fontFamily: FONT.bold, fontSize: 13 },
-  thread: { gap: 14, paddingBottom: 16, paddingHorizontal: 20, paddingTop: 16 },
-  welcomeTitle: { fontFamily: FONT.extrabold, fontSize: 28, letterSpacing: -0.8, marginTop: 18 },
-  welcomeBody: { fontFamily: FONT.medium, fontSize: 15, lineHeight: 22, marginTop: 8 },
-  welcomeLabel: {
+  thread: { gap: 18, paddingBottom: 16, paddingHorizontal: 20, paddingTop: 18 },
+  welcome: { flex: 1, justifyContent: "center", paddingBottom: 8 },
+  welcomeTitle: {
     fontFamily: FONT.extrabold,
-    fontSize: 11,
-    letterSpacing: 1.4,
-    marginBottom: 10,
-    marginTop: 26,
+    fontSize: 26,
+    letterSpacing: -0.7,
+    marginTop: 16,
+    textAlign: "center",
   },
-  recent: {
+  welcomeBody: {
+    fontFamily: FONT.medium,
+    fontSize: 14.5,
+    lineHeight: 21,
+    marginTop: 8,
+    maxWidth: 320,
+    textAlign: "center",
+  },
+  starter: {
     alignItems: "center",
-    borderRadius: 18,
+    borderRadius: 16,
     borderWidth: 1,
     flexDirection: "row",
     gap: 12,
-    padding: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
   },
-  recentIcon: {
+  starterIcon: {
     alignItems: "center",
-    borderRadius: 12,
-    height: 36,
+    borderRadius: 10,
+    height: 32,
     justifyContent: "center",
-    width: 36,
+    width: 32,
   },
-  recentTitle: { fontFamily: FONT.bold, fontSize: 14.5 },
-  recentSub: { fontFamily: FONT.medium, fontSize: 12.5, marginTop: 1 },
-  starterGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  starter: {
-    borderRadius: 18,
-    borderWidth: 1,
-    flexBasis: "47%",
-    flexGrow: 1,
-    gap: 6,
-    minHeight: 96,
-    padding: 14,
-  },
-  starterLabel: { fontFamily: FONT.bold, fontSize: 12.5 },
-  starterPrompt: { fontFamily: FONT.medium, fontSize: 13.5, lineHeight: 19 },
-  userRow: { alignItems: "flex-end", paddingLeft: 48 },
+  starterText: { flex: 1, fontFamily: FONT.semibold, fontSize: 14 },
+  footnote: { fontFamily: FONT.medium, fontSize: 12, marginTop: 16, textAlign: "center" },
+  userRow: { alignItems: "flex-end", paddingLeft: 56 },
   userBubble: {
     borderBottomRightRadius: 6,
     borderRadius: 20,
     paddingHorizontal: 15,
-    paddingVertical: 11,
+    paddingVertical: 10,
   },
   userText: { fontFamily: FONT.semibold, fontSize: 15, lineHeight: 21 },
-  botRow: { alignItems: "flex-start", flexDirection: "row", gap: 10, paddingRight: 12 },
-  botBubble: {
-    alignSelf: "flex-start",
-    borderBottomLeftRadius: 6,
-    borderRadius: 20,
-    borderWidth: 1,
-    paddingHorizontal: 15,
-    paddingVertical: 11,
-  },
-  botText: { fontFamily: FONT.medium, fontSize: 15, lineHeight: 21 },
+  botBlock: { gap: 8, maxWidth: 560 },
+  botName: { alignItems: "center", flexDirection: "row", gap: 7 },
+  botNameText: { fontFamily: FONT.bold, fontSize: 12.5 },
+  botText: { fontFamily: FONT.medium, fontSize: 15.5, lineHeight: 23 },
+  alert: { borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11 },
+  resolvedRow: { alignItems: "center", flexDirection: "row", gap: 6 },
+  resolvedText: { fontFamily: FONT.bold, fontSize: 13.5 },
   card: { borderRadius: 22, borderWidth: 1, gap: 14, overflow: "hidden", padding: 16 },
   cardHead: { alignItems: "center", flexDirection: "row", gap: 6 },
   cardEyebrow: { fontFamily: FONT.extrabold, fontSize: 11, letterSpacing: 1.3 },
-  cardHint: { fontFamily: FONT.medium, fontSize: 12.5, lineHeight: 18 },
   route: { flexDirection: "row", gap: 12 },
   routeRail: { alignItems: "center", paddingTop: 5, width: 12 },
   routeDot: { borderRadius: 6, borderWidth: 3, height: 12, width: 12 },
@@ -1153,7 +1116,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   chipText: { fontFamily: FONT.semibold, fontSize: 12.5 },
-  placeList: { borderRadius: 20, borderWidth: 1, overflow: "hidden" },
+  placeList: { borderRadius: 18, borderWidth: 1, overflow: "hidden" },
   place: {
     alignItems: "center",
     flexDirection: "row",
@@ -1170,26 +1133,31 @@ const styles = StyleSheet.create({
   },
   placeTitle: { fontFamily: FONT.bold, fontSize: 14.5 },
   placeSub: { fontFamily: FONT.medium, fontSize: 12.5, marginTop: 1 },
-  fareRow: { alignItems: "flex-end", flexDirection: "row", justifyContent: "space-between" },
+  fareRow: {
+    alignItems: "center",
+    borderRadius: 16,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+  },
   fareLabel: { fontFamily: FONT.medium, fontSize: 12.5 },
-  fare: { fontFamily: FONT.extrabold, fontSize: 28, letterSpacing: -0.8, marginTop: 2 },
+  fare: { fontFamily: FONT.extrabold, fontSize: 26, letterSpacing: -0.7, marginTop: 2 },
   stat: { alignItems: "center", flexDirection: "row", gap: 5 },
   statText: { fontFamily: FONT.bold, fontSize: 13 },
-  segment: { borderRadius: 14, flexDirection: "row", gap: 4, padding: 4 },
+  segment: { flexDirection: "row", gap: 8 },
   segmentItem: {
     alignItems: "center",
-    borderColor: "transparent",
-    borderRadius: 11,
+    borderRadius: 12,
     borderWidth: 1,
     flex: 1,
     flexDirection: "row",
     gap: 6,
     justifyContent: "center",
-    paddingVertical: 9,
+    paddingVertical: 10,
   },
   segmentText: { fontFamily: FONT.bold, fontSize: 13 },
-  quoteFooter: { borderTopWidth: StyleSheet.hairlineWidth, padding: 12 },
-  quickReplies: { gap: 8, paddingBottom: 8, paddingHorizontal: 20 },
+  quickReplies: { gap: 8, paddingBottom: 8, paddingHorizontal: 16 },
   quickReply: {
     alignItems: "center",
     borderRadius: 999,
@@ -1200,7 +1168,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   quickReplyText: { fontFamily: FONT.semibold, fontSize: 13 },
-  composerWrap: { paddingBottom: 6, paddingHorizontal: 16, paddingTop: 4 },
+  composerWrap: { paddingBottom: 10, paddingHorizontal: 16, paddingTop: 4 },
   composer: {
     alignItems: "flex-end",
     borderRadius: 26,
@@ -1223,8 +1191,7 @@ const styles = StyleSheet.create({
     paddingTop: 9,
   },
   send: { alignItems: "center", borderRadius: 20, height: 40, justifyContent: "center", width: 40 },
-  disclaimer: { fontFamily: FONT.medium, fontSize: 11, marginTop: 6, textAlign: "center" },
-  typing: { alignItems: "center", flexDirection: "row", gap: 10 },
+  typing: { alignItems: "center", flexDirection: "row", gap: 10, paddingVertical: 4 },
   typingDot: { borderRadius: 3.5, height: 7, width: 7 },
-  typingText: { fontFamily: FONT.medium, fontSize: 13 },
+  typingText: { fontFamily: FONT.medium, fontSize: 13.5 },
 });

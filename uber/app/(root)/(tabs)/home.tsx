@@ -132,8 +132,10 @@ export default function Home() {
           <Animated.View style={[styles.header, rise(0)]}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Refresh pickup location"
-              onPress={() => void locate()}
+              accessibilityLabel="Change pickup location"
+              onPress={() =>
+                router.push({ pathname: "/(root)/find-ride", params: { pickupOnly: "1" } })
+              }
               style={({ pressed }) => [styles.pickup, { opacity: pressed ? 0.7 : 1 }]}
             >
               <View style={[styles.pickupIcon, { backgroundColor: palette.tone.brand.bg }]}>

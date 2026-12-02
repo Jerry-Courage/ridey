@@ -1,6 +1,12 @@
 import * as Location from "expo-location";
 
 import { authenticatedFetchAPI } from "@/lib/fetch";
+import {
+  PINNED_TITLE,
+  placeFromExpoAddress,
+  placeFromGeoapify,
+  type GeoapifyAddress,
+} from "@/lib/place-label";
 
 import type { Place, Quote } from "@/lib/copilot";
 
@@ -54,8 +60,48 @@ export async function searchPlaces(
   });
 }
 
-/** Current position as a pickup place. Returns null when the rider declines location access. */
-export async function currentPlace(): Promise<Place | null> {
+/**
+ * Readable name for a point, e.g. where the rider dropped the map pin.
+ * Uses Geoapify when configured and the device geocoder otherwise; plus codes
+ * are never returned as the name.
+ */
+export async function reverseGeocode(
+  latitude: number,
+  longitude: number,
+  signal?: AbortSignal,
+): Promise<Place> {
+  const coords = { latitude, longitude };
+  if (geoapifyApiKey) {
+    try {
+      const params = new URLSearchParams({
+        lat: String(latitude),
+        lon: String(longitude),
+        format: "json",
+        lang: "en",
+        apiKey: geoapifyApiKey,
+      });
+      const response = await fetch(`https://api.geoapify.com/v1/geocode/reverse?${params}`, {
+        signal,
+      });
+      if (response.ok) {
+        const payload = (await response.json()) as { results?: GeoapifyAddress[] };
+        const first = payload.results?.[0];
+        if (first) {
+          const place = placeFromGeoapify(coords, first);
+          if (place.title !== PINNED_TITLE) return place;
+        }
+      }
+    } catch (error) {
+      if (signal?.aborted) throw error;
+    }
+  }
+  const [address] = await Location.reverseGeocodeAsync(coords).catch(() => []);
+  if (signal?.aborted) throw new Error("Aborted");
+  return placeFromExpoAddress(coords, address);
+}
+
+/** Device position, or null when the rider declines location access. */
+export async function currentCoords() {
   let permission = await Location.getForegroundPermissionsAsync();
   if (permission.status !== "granted")
     permission = await Location.requestForegroundPermissionsAsync();
@@ -63,16 +109,14 @@ export async function currentPlace(): Promise<Place | null> {
   const position =
     (await Location.getLastKnownPositionAsync()) ??
     (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
-  const place = (
-    await Location.reverseGeocodeAsync({
-      latitude: position.coords.latitude,
-      longitude: position.coords.longitude,
-    }).catch(() => [])
-  )[0];
-  const address = place
-    ? [place.name, place.city ?? place.region].filter(Boolean).join(", ")
-    : "Current location";
-  return { latitude: position.coords.latitude, longitude: position.coords.longitude, address };
+  return { latitude: position.coords.latitude, longitude: position.coords.longitude };
+}
+
+/** Current position as a pickup place. Returns null when the rider declines location access. */
+export async function currentPlace(): Promise<Place | null> {
+  const coords = await currentCoords();
+  if (!coords) return null;
+  return reverseGeocode(coords.latitude, coords.longitude);
 }
 
 export async function requestQuote(
