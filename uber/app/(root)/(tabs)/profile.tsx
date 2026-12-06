@@ -5,6 +5,7 @@ import {
   BadgeDollarSign,
   ChevronRight,
   ClipboardCheck,
+  LifeBuoy,
   LogOut,
   Luggage,
   Mail,
@@ -214,6 +215,12 @@ export default function Profile() {
               title="Local fares"
               subtitle="Country rates and currency"
               onPress={() => router.push("/(root)/admin-fares")}
+            />
+            <Row
+              icon={LifeBuoy}
+              title="Support reports"
+              subtitle="Trip problems from riders and drivers"
+              onPress={() => router.push("/(root)/admin-support")}
               last
             />
           </Group>

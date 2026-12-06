@@ -1,6 +1,6 @@
 import { getRideyUser } from "@/lib/server/accounts";
 import { authenticatedClerkUserId, unauthorizedResponse } from "@/lib/server/auth";
-import { getSql } from "@/lib/server/db";
+import { describeError, getSql } from "@/lib/server/db";
 import { getRequiredDriverDocumentIssue } from "@/lib/server/document-expiry";
 import { normalizeDriverHeading } from "@/lib/server/heading";
 
@@ -102,10 +102,7 @@ export async function PATCH(request: Request) {
       await sql`UPDATE drivers SET is_online = ${online} WHERE id = ${driver.id} RETURNING is_online`;
     return Response.json({ data: { online: updated[0]?.is_online === true } });
   } catch (error) {
-    console.error(
-      "Driver availability update failed:",
-      error instanceof Error ? error.name : "unknown",
-    );
+    console.error("Driver availability update failed:", describeError(error));
     return Response.json({ error: "Unable to update driver availability." }, { status: 500 });
   }
 }

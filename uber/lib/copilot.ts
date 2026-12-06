@@ -1,3 +1,5 @@
+import { vehicleFromText } from "@/lib/ride-intent";
+
 import type { Ride, RideIntent } from "@/types/type";
 
 export type VehicleType = "car" | "bike" | "keke";
@@ -10,15 +12,75 @@ export type Place = {
   title?: string;
   /** Second line for lists, e.g. "Airport Road, Accra". */
   subtitle?: string;
+  /** Google place id for search results whose coordinates aren't looked up yet. */
+  placeId?: string;
 };
 
 export type Quote = {
   id: string;
+  /** Car price; kept for quotes made before per-vehicle pricing. */
   fare: number;
   currency: string;
   distance: number;
   duration: number;
+  /** Price for each vehicle class, booking fee included. */
+  fares?: Partial<Record<VehicleType, number>>;
+  /** Busy-time multiplier per vehicle class (1 = normal). */
+  surge?: Partial<Record<VehicleType, number>>;
+  /** Weekday peak-hour pricing is on. */
+  rush?: boolean;
+  bookingFee?: number;
 };
+
+/** What the rider pays for this vehicle class. */
+export function fareFor(quote: Quote, vehicle: VehicleType) {
+  const fare = quote.fares?.[vehicle];
+  return typeof fare === "number" && Number.isFinite(fare) ? fare : quote.fare;
+}
+
+/** Route params that carry a quote to the confirm-ride screen. */
+export function quoteParams(quote: Quote) {
+  return {
+    quoteId: quote.id,
+    fare: String(quote.fare),
+    currency: quote.currency,
+    distance: String(quote.distance),
+    duration: String(quote.duration),
+    pricing: JSON.stringify({
+      fares: quote.fares,
+      surge: quote.surge,
+      rush: quote.rush,
+      bookingFee: quote.bookingFee,
+    }),
+  };
+}
+
+/** Rebuilds a quote from confirm-ride route params; null when there is none. */
+export function quoteFromParams(params: {
+  quoteId?: string;
+  fare?: string;
+  currency?: string;
+  distance?: string;
+  duration?: string;
+  pricing?: string;
+}): Quote | null {
+  if (!params.quoteId) return null;
+  let pricing: Pick<Quote, "fares" | "surge" | "rush" | "bookingFee"> = {};
+  try {
+    const parsed = params.pricing ? JSON.parse(params.pricing) : null;
+    if (parsed && typeof parsed === "object") pricing = parsed;
+  } catch {
+    /* Older links have no pricing details; the car fare is used. */
+  }
+  return {
+    id: String(params.quoteId),
+    fare: Number(params.fare),
+    currency: String(params.currency ?? "GHS"),
+    distance: Number(params.distance),
+    duration: Number(params.duration),
+    ...pricing,
+  };
+}
 
 export type CopilotMessage =
   | { id: string; role: "user"; text: string }
@@ -43,6 +105,8 @@ export type CopilotMessage =
       quote: Quote;
       vehicle: VehicleType;
       preferences: string[];
+      /** Details for the driver, e.g. "Blue gate, red shirt". */
+      pickupNote?: string | null;
     };
 
 export type CopilotSuggestion = { label: string; prompt: string };
@@ -66,13 +130,17 @@ export function mergeIntent(previous: RideIntent | null, next: RideIntent): Ride
     destination: next.destination ?? previous.destination,
     arriveBy: next.arriveBy ?? previous.arriveBy,
     bags: next.bags || previous.bags,
+    vehicle: next.vehicle ?? previous.vehicle ?? null,
+    // "Switch to a car" after "cheapest" means the rider picked the vehicle themselves.
+    cheapest: next.cheapest || (!!previous.cheapest && !next.vehicle),
+    pickupNote: next.pickupNote ?? previous.pickupNote ?? null,
   };
   merged.luggageAssist = merged.bags > 0 || next.luggageAssist;
   return merged;
 }
 
 const PREFERENCE_WORDS =
-  /\b(?:quiet|music|silent|bags?|suitcases?|luggage|pets?|dog|cat|cool|cold|warm|hot|arrive|cheap|cheapest|premium|bike|okada|keke|car|taxi|make it|change|switch|instead|please|thanks?|thank you|hi|hello|hey)\b/i;
+  /\b(?:quiet|music|silent|bags?|suitcases?|luggage|pets?|dog|cat|cool|cold|warm|hot|arrive|cheap|cheapest|premium|bike|okada|keke|pragya|car|taxi|wearing|i'?m|i am|why|price|fare|make it|change|switch|instead|please|thanks?|thank you|hi|hello|hey)\b/i;
 
 /**
  * A short reply to "Where would you like to go?" is usually just a place name,
@@ -93,9 +161,8 @@ export function detectVehicle(
   intent: RideIntent,
   previous?: VehicleType,
 ): VehicleType {
-  if (/\b(?:okada|motor ?bikes?|motorcycles?|bikes?)\b/i.test(text)) return "bike";
-  if (/\b(?:keke|tricycles?|tuk[- ]?tuks?|pragya|aboboyaa)\b/i.test(text)) return "keke";
-  if (/\b(?:car|taxi|sedan)\b/i.test(text)) return "car";
+  const named = vehicleFromText(text) ?? intent.vehicle;
+  if (named) return named;
   if (intent.bags > 1 || intent.petFriendly) return "car";
   return previous ?? "car";
 }
@@ -203,17 +270,67 @@ export function formatDistance(meters: number) {
 }
 
 /** Route params the existing confirm-ride screen expects. */
-export function confirmRideParams(quote: Quote, vehicle: VehicleType) {
-  return {
-    quoteId: quote.id,
-    fare: String(quote.fare),
-    currency: quote.currency,
-    distance: String(quote.distance),
-    duration: String(quote.duration),
-    vehicle,
-  };
+export function confirmRideParams(quote: Quote, vehicle: VehicleType, pickupNote?: string | null) {
+  return { ...quoteParams(quote), vehicle, ...(pickupNote ? { pickupNote } : {}) };
 }
 
 export function shortPlace(address: string) {
   return address.split(",")[0]?.trim() || address;
+}
+
+/** Vehicles that suit the rider's luggage and pets. */
+function suitable(vehicle: VehicleType, intent: RideIntent | null) {
+  if (!intent) return true;
+  if (intent.petFriendly || intent.bags > 1) return vehicle === "car";
+  if (intent.bags === 1) return vehicle !== "bike";
+  return true;
+}
+
+/** Cheapest vehicle on this quote that still fits the rider's bags and pets. */
+export function cheapestVehicle(quote: Quote, intent: RideIntent | null): VehicleType {
+  const options = (["car", "keke", "bike"] as VehicleType[]).filter(
+    (vehicle) => suitable(vehicle, intent) && typeof quote.fares?.[vehicle] === "number",
+  );
+  if (!options.length) return "car";
+  return options.reduce((best, vehicle) =>
+    fareFor(quote, vehicle) < fareFor(quote, best) ? vehicle : best,
+  );
+}
+
+/** "Why is it so expensive?", "explain the fare", "how come the price is high". */
+export function asksAboutPrice(text: string) {
+  return (
+    /\b(?:why|how come|explain)\b.*\b(?:price|fare|cost|expensive|much|high)\b/i.test(text) ||
+    /\b(?:too|so) (?:expensive|costly|high)\b/i.test(text)
+  );
+}
+
+/**
+ * Plain-English reason for a price, built only from the real quote: distance,
+ * time, busy pricing, peak hours and the booking fee. Also points to a cheaper
+ * vehicle when there is one.
+ */
+export function explainFare(quote: Quote, vehicle: VehicleType, intent: RideIntent | null = null) {
+  const label = VEHICLE_LABELS[vehicle].toLowerCase();
+  const price = fareFor(quote, vehicle);
+  const parts = [
+    `${formatMoney(price, quote.currency)} for a ${label}: ${formatDistance(quote.distance)}, about ${formatDuration(quote.duration)} with current traffic.`,
+  ];
+  const surge = quote.surge?.[vehicle] ?? 1;
+  if (surge > 1)
+    parts.push(
+      `More riders than ${label} drivers near you right now, so ${label} prices are ${surge.toFixed(1)}× normal.`,
+    );
+  if (quote.rush) parts.push("Weekday peak-hour pricing is on.");
+  if (surge <= 1 && !quote.rush)
+    parts.push("No busy-time pricing is on, so this is the normal price.");
+  if (quote.bookingFee)
+    parts.push(`It includes a ${formatMoney(quote.bookingFee, quote.currency)} booking fee.`);
+  const cheaper = cheapestVehicle(quote, intent);
+  const saving = price - fareFor(quote, cheaper);
+  if (cheaper !== vehicle && saving >= 0.5)
+    parts.push(
+      `A ${VEHICLE_LABELS[cheaper].toLowerCase()} is cheaper right now: ${formatMoney(fareFor(quote, cheaper), quote.currency)}.`,
+    );
+  return parts.join(" ");
 }

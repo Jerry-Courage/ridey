@@ -1,7 +1,13 @@
 import { authenticatedClerkUserId, unauthorizedResponse } from "@/lib/server/auth";
-import { getSql } from "@/lib/server/db";
+import { describeError, getSql } from "@/lib/server/db";
+import { tidyPickupNote } from "@/lib/server/pickup-note";
+import { expireStaleSearches } from "@/lib/server/ride-lifecycle";
 
-const preferencesJson = (value: unknown, requestedVehicleType: string) => {
+const preferencesJson = (
+  value: unknown,
+  requestedVehicleType: string,
+  pickupNote: string | null,
+) => {
   const candidate =
     value && typeof value === "object" && !Array.isArray(value)
       ? (value as Record<string, unknown>)
@@ -18,6 +24,7 @@ const preferencesJson = (value: unknown, requestedVehicleType: string) => {
       ? candidate.tier
       : "eco",
     vehicleType: requestedVehicleType,
+    ...(pickupNote ? { pickupNote } : {}),
   });
 };
 
@@ -38,7 +45,11 @@ export async function POST(request: Request) {
         { error: "Calculate a current quote before requesting a ride." },
         { status: 400 },
       );
+    // Tidied by AI when it's set up (up to about 6 seconds); otherwise kept as typed.
+    const pickupNote = await tidyPickupNote(body.pickupNote);
     const sql = getSql();
+    // A forgotten, timed-out request must not block this booking.
+    await expireStaleSearches(sql, clerkId);
     const rides = await sql`
       WITH claimed_quote AS (
         UPDATE ride_quotes SET used_at = NOW()
@@ -54,8 +65,9 @@ export async function POST(request: Request) {
         )
         SELECT origin_address, destination_address, origin_latitude, origin_longitude,
           destination_latitude, destination_longitude, CEIL(duration_seconds::numeric / 60)::integer,
-          fare_amount, NULL, ${clerkId}, 'searching', currency_code, distance_m,
-          'pending', NOW(), ${preferencesJson(body.preferences, vehicleType)}::jsonb
+          -- The price quoted for the chosen vehicle class; older quotes only have the car price.
+          COALESCE((vehicle_fares->>${vehicleType})::numeric, fare_amount), NULL, ${clerkId}, 'searching', currency_code, distance_m,
+          'pending', NOW(), ${preferencesJson(body.preferences, vehicleType, pickupNote)}::jsonb
         FROM claimed_quote
         RETURNING ride_id, status, fare_price, currency_code, requested_at
       ), ride_event AS (
@@ -84,7 +96,17 @@ export async function POST(request: Request) {
         { status: 409 },
       );
     }
-    console.error("Ride request failed:", error instanceof Error ? error.name : "unknown");
+    if (error && typeof error === "object" && "code" in error && error.code === "42703")
+      // A column from a newer migration is missing: the database hasn't been updated.
+      return Response.json(
+        {
+          error:
+            "Ridey's database needs updating for the new fare settings. Run npm run db:migrate:ride-flow in the uber folder.",
+          code: "DATABASE_OUTDATED",
+        },
+        { status: 503 },
+      );
+    console.error("Ride request failed:", describeError(error));
     return Response.json({ error: "Unable to request this ride right now." }, { status: 500 });
   }
 }

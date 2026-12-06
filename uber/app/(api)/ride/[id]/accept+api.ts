@@ -1,6 +1,6 @@
 import { getRideyUser } from "@/lib/server/accounts";
 import { authenticatedClerkUserId, unauthorizedResponse } from "@/lib/server/auth";
-import { getSql } from "@/lib/server/db";
+import { describeError, getSql } from "@/lib/server/db";
 
 export async function POST(request: Request, { id }: { id: string }) {
   const clerkId = await authenticatedClerkUserId(request);
@@ -79,7 +79,7 @@ export async function POST(request: Request, { id }: { id: string }) {
         { status: 409 },
       );
     }
-    console.error("Ride acceptance failed:", error instanceof Error ? error.name : "unknown");
+    console.error("Ride acceptance failed:", describeError(error));
     return Response.json({ error: "Unable to accept this ride request." }, { status: 500 });
   }
 }

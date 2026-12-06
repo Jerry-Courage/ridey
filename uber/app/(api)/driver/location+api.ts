@@ -1,6 +1,6 @@
 import { getRideyUser } from "@/lib/server/accounts";
 import { authenticatedClerkUserId, unauthorizedResponse } from "@/lib/server/auth";
-import { getSql } from "@/lib/server/db";
+import { describeError, getSql } from "@/lib/server/db";
 import { getRequiredDriverDocumentIssue } from "@/lib/server/document-expiry";
 import { normalizeDriverHeading } from "@/lib/server/heading";
 
@@ -67,10 +67,7 @@ export async function PATCH(request: Request) {
     `;
     return Response.json({ data: { updated: true } });
   } catch (error) {
-    console.error(
-      "Driver location update failed:",
-      error instanceof Error ? error.name : "unknown",
-    );
+    console.error("Driver location update failed:", describeError(error));
     return Response.json({ error: "Unable to update your location." }, { status: 500 });
   }
 }

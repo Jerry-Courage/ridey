@@ -4,7 +4,7 @@ import {
   isRideyAdmin,
   unauthorizedResponse,
 } from "@/lib/server/auth";
-import { getSql } from "@/lib/server/db";
+import { describeError, getSql } from "@/lib/server/db";
 import { isDriverApplicationSelfReview } from "@/lib/server/driver-review";
 import { privateStorageReady, readDriverDocumentUrl } from "@/lib/server/storage";
 
@@ -36,7 +36,7 @@ export async function GET(request: Request, { id }: { id: string }) {
       return Response.json({ error: "Private document storage is unavailable." }, { status: 503 });
     return Response.json({ data: { url, expiresInSeconds: 180 } });
   } catch (error) {
-    console.error("Admin document URL failed:", error instanceof Error ? error.name : "unknown");
+    console.error("Admin document URL failed:", describeError(error));
     return Response.json(
       { error: "Unable to create a secure document review link." },
       { status: 500 },

@@ -4,7 +4,7 @@ import {
   isRideyAdmin,
   unauthorizedResponse,
 } from "@/lib/server/auth";
-import { getSql } from "@/lib/server/db";
+import { describeError, getSql } from "@/lib/server/db";
 import { isDriverApplicationSelfReview } from "@/lib/server/driver-review";
 
 export async function PATCH(request: Request, { id }: { id: string }) {
@@ -72,10 +72,7 @@ export async function PATCH(request: Request, { id }: { id: string }) {
     if (!document) return Response.json({ error: "Uploaded document not found." }, { status: 404 });
     return Response.json({ data: document });
   } catch (error) {
-    console.error(
-      "Admin document decision failed:",
-      error instanceof Error ? error.name : "unknown",
-    );
+    console.error("Admin document decision failed:", describeError(error));
     return Response.json({ error: "Unable to save the document review." }, { status: 500 });
   }
 }

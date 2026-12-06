@@ -1,6 +1,6 @@
 import { getRideyUser } from "@/lib/server/accounts";
 import { authenticatedClerkUserId, unauthorizedResponse } from "@/lib/server/auth";
-import { getSql } from "@/lib/server/db";
+import { describeError, getSql } from "@/lib/server/db";
 
 export async function POST(request: Request) {
   const clerkId = await authenticatedClerkUserId(request);
@@ -46,10 +46,7 @@ export async function POST(request: Request) {
     ]);
     return Response.json({ data: { updated: true, online: false } });
   } catch (error) {
-    console.error(
-      "Driver licence renewal update failed:",
-      error instanceof Error ? error.name : "unknown",
-    );
+    console.error("Driver licence renewal update failed:", describeError(error));
     return Response.json({ error: "Unable to update your licence details." }, { status: 500 });
   }
 }

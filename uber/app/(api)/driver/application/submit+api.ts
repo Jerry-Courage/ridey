@@ -1,12 +1,8 @@
 import { getRideyUser } from "@/lib/server/accounts";
 import { authenticatedClerkUserId, unauthorizedResponse } from "@/lib/server/auth";
-import { getSql } from "@/lib/server/db";
+import { describeError, getSql } from "@/lib/server/db";
 
-const requiredDocuments = [
-  "identity",
-  "license",
-  "registration",
-] as const;
+const requiredDocuments = ["identity", "license", "registration"] as const;
 
 export async function POST(request: Request) {
   const clerkId = await authenticatedClerkUserId(request);
@@ -84,10 +80,7 @@ export async function POST(request: Request) {
       );
     return Response.json({ data: updated[0] }, { status: 200 });
   } catch (error) {
-    console.error(
-      "Driver application submit failed:",
-      error instanceof Error ? error.name : "unknown",
-    );
+    console.error("Driver application submit failed:", describeError(error));
     return Response.json({ error: "Unable to submit the driver application." }, { status: 500 });
   }
 }

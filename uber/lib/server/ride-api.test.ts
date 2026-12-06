@@ -51,12 +51,17 @@ describe("ride lifecycle API handlers", () => {
         body: JSON.stringify({ quoteId: "quote-1" }),
       }),
     );
-    const values = mockSql.mock.calls[0].slice(1);
+    // Stale searches are expired first so they can't block the new booking.
+    expect(String(mockSql.mock.calls[0][0])).toContain("status = 'expired'");
+    const values = mockSql.mock.calls[1].slice(1);
     expect(response.status).toBe(409);
     expect(sqlForLastCall()).toContain("UPDATE ride_quotes SET used_at = NOW()");
     expect(sqlForLastCall()).toContain("used_at IS NULL");
+    // The ride is booked at the price quoted for the chosen vehicle class.
+    expect(sqlForLastCall()).toContain("vehicle_fares->>");
     expect(values).toContain("quote-1");
     expect(values).toContain("rider_clerk");
+    expect(values).toContain("car");
   });
 
   it("accepts only the next driver status and scopes it to the assigned driver", async () => {
@@ -169,6 +174,59 @@ describe("ride lifecycle API handlers", () => {
     expect(sqlForLastCall()).toContain("'accepted', 'driver_arriving'");
     expect(values).toContain("rider_clerk");
     expect(values).toContain("Changed plans");
+  });
+
+  it("returns the driver to the queue when a trip completes", async () => {
+    (authenticatedClerkUserId as jest.Mock).mockResolvedValue("driver_clerk");
+    mockSql.mockResolvedValue([{ ride_id: 12, status: "completed" }]);
+    const response = await updateRideStatus(
+      new Request("http://localhost/ride/12/status", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "completed" }),
+      }),
+      { id: "12" },
+    );
+    expect(response.status).toBe(200);
+    expect(sqlForLastCall()).toContain("UPDATE drivers SET is_online = TRUE");
+    expect(mockSql.mock.calls[0].slice(1).flat()).toContain("in_progress");
+  });
+
+  it("lets only the assigned driver hand a ride back to the queue before the trip starts", async () => {
+    (authenticatedClerkUserId as jest.Mock).mockResolvedValue("driver_clerk");
+    const response = await updateRideStatus(
+      new Request("http://localhost/ride/12/status", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "released" }),
+      }),
+      { id: "12" },
+    );
+    const query = sqlForLastCall();
+    expect(response.status).toBe(409);
+    expect(query).toContain("status = 'searching', driver_id = NULL");
+    expect(query).toContain("r.status IN ('accepted', 'driver_arriving')");
+    expect(query).toContain("u.clerk_id =");
+    expect(query).toContain("INSERT INTO ride_driver_declines");
+    expect(mockSql.mock.calls[0].slice(1)).toContain("driver_clerk");
+  });
+
+  it("lets the driver confirm payment directly when they name the method", async () => {
+    (authenticatedClerkUserId as jest.Mock).mockResolvedValue("driver_clerk");
+    mockSql.mockResolvedValue([
+      { ride_id: 12, settlement_method: "cash", settlement_status: "driver_confirmed" },
+    ]);
+    const response = await settleRide(
+      new Request("http://localhost/ride/12/settlement", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "confirm_paid", method: "cash" }),
+      }),
+      { id: "12" },
+    );
+    expect(response.status).toBe(200);
+    expect(sqlForLastCall()).toContain("r.settlement_status IN ('pending', 'disputed')");
+    expect(mockSql.mock.calls[0].slice(1)).toContain("cash");
   });
 
   it("records supported post-trip methods only for the completed rider's trip", async () => {

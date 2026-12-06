@@ -28,19 +28,29 @@
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
-      [
-        "expo-router",
-        {}
-      ],
+      ["expo-router", {}],
       [
         "expo-location",
         {
           "locationWhenInUsePermission": "Ridey uses your location to set pickup points, find nearby drivers, and share a driver's location during an active trip."
         }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Ridey uses the microphone only while you hold the voice button, so you can accept rides and update trips hands-free."
+        }
       ]
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "57cfabc8-95cd-4097-b04a-8aac8351e394"
+      }
+    },
+    "owner": "jsmith2020"
   }
 }

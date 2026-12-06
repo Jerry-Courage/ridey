@@ -7,6 +7,7 @@ import {
   Bike,
   CarFront,
   Check,
+  CircleHelp,
   ChevronDown,
   Clock3,
   History,
@@ -28,7 +29,6 @@ import {
   Animated,
   Easing,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -43,8 +43,12 @@ import {
   STARTER_PROMPTS,
   VEHICLE_LABELS,
   askForDestination,
+  asksAboutPrice,
+  cheapestVehicle,
   confirmRideParams,
+  fareFor,
   detectVehicle,
+  explainFare,
   formatDistance,
   formatDuration,
   formatMoney,
@@ -60,7 +64,7 @@ import {
   type VehicleType,
 } from "@/lib/copilot";
 import { useFetch } from "@/lib/fetch";
-import { currentPlace, requestQuote, searchPlaces } from "@/lib/places";
+import { currentPlace, requestQuote, resolvePlace, searchPlaces } from "@/lib/places";
 import { planRide } from "@/lib/ride-ai";
 import { useCopilotStore, useLocationStore, useRideAiStore } from "@/store";
 
@@ -151,14 +155,21 @@ export default function Chat() {
         const quote = await requestQuote(getToken, pickup, destination);
         setDestinationLocation(destination);
         const plan = useCopilotStore.getState();
+        // "Cheapest way to Adum": pick the lowest price that still fits their bags.
+        const vehicle =
+          plan.intent?.cheapest && !plan.intent.vehicle
+            ? cheapestVehicle(quote, plan.intent)
+            : plan.vehicle;
+        if (vehicle !== plan.vehicle) setPlan({ vehicle });
         post({
           role: "assistant",
           kind: "quote",
           pickup,
           destination,
           quote,
-          vehicle: plan.vehicle,
+          vehicle,
           preferences: plan.intent ? preferenceChips(plan.intent) : [],
+          pickupNote: plan.intent?.pickupNote ?? null,
         });
       } catch (caught) {
         reply(
@@ -171,7 +182,7 @@ export default function Chat() {
         setThinking(null);
       }
     },
-    [ensurePickup, getToken, post, reply, setDestinationLocation],
+    [ensurePickup, getToken, post, reply, setDestinationLocation, setPlan],
   );
 
   const findPlaces = useCallback(
@@ -183,7 +194,7 @@ export default function Chat() {
           state.userLatitude != null && state.userLongitude != null
             ? { latitude: state.userLatitude, longitude: state.userLongitude }
             : null;
-        const places = await searchPlaces(query, near);
+        const places = await searchPlaces(getToken, query, near);
         if (!places.length) {
           reply(noPlacesFound(query));
           return;
@@ -198,7 +209,7 @@ export default function Chat() {
         setThinking(null);
       }
     },
-    [post, reply],
+    [getToken, post, reply],
   );
 
   const send = useCallback(
@@ -207,6 +218,14 @@ export default function Chat() {
       if (!text || useCopilotStore.getState().messages.length > 400) return;
       setDraft("");
       post({ role: "user", text });
+      // "Why is it so expensive?" about the trip on screen: answer from the real quote.
+      const lastQuote = [...useCopilotStore.getState().messages]
+        .reverse()
+        .find((message) => message.role === "assistant" && message.kind === "quote");
+      if (asksAboutPrice(text) && lastQuote?.role === "assistant" && lastQuote.kind === "quote") {
+        reply(explainFare(lastQuote.quote, lastQuote.vehicle, useCopilotStore.getState().intent));
+        return;
+      }
       setThinking("Planning your ride…");
       try {
         const before = useCopilotStore.getState();
@@ -263,9 +282,22 @@ export default function Chat() {
     messageId: string,
     purpose: "destination" | "pickup",
     index: number,
-    place: Place,
+    picked: Place,
   ) => {
     if (thinking) return;
+    let place: Place;
+    setThinking("Finding it on the map…");
+    try {
+      place = await resolvePlace(getToken, picked);
+    } catch (caught) {
+      reply(
+        caught instanceof Error ? caught.message : "We couldn't open that place. Try again.",
+        "danger",
+      );
+      return;
+    } finally {
+      setThinking(null);
+    }
     updateMessage(messageId, { selected: index });
     post({ role: "user", text: place.title ?? shortPlace(place.address) });
     const plan = useCopilotStore.getState();
@@ -311,7 +343,7 @@ export default function Chat() {
     setDestinationLocation(message.destination);
     router.push({
       pathname: "/(root)/confirm-ride",
-      params: confirmRideParams(message.quote, message.vehicle),
+      params: confirmRideParams(message.quote, message.vehicle, message.pickupNote),
     });
   };
 
@@ -349,7 +381,8 @@ export default function Chat() {
     <SafeAreaView style={{ flex: 1, backgroundColor: palette.canvas }} edges={["top"]}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        // Android draws edge-to-edge (SDK 54), so the window no longer resizes for the keyboard.
+        behavior="padding"
       >
         {/* Header */}
         <View
@@ -420,6 +453,15 @@ export default function Chat() {
                   setPlan({ vehicle });
                 }}
                 onBook={book}
+                onExplain={(quoteMessage) =>
+                  reply(
+                    explainFare(
+                      quoteMessage.quote,
+                      quoteMessage.vehicle,
+                      useCopilotStore.getState().intent,
+                    ),
+                  )
+                }
               />
             ))
           )}
@@ -604,6 +646,7 @@ function MessageView({
   onUseLocation,
   onVehicle,
   onBook,
+  onExplain,
 }: {
   message: CopilotMessage;
   showName: boolean;
@@ -612,6 +655,7 @@ function MessageView({
   onUseLocation: () => void;
   onVehicle: (vehicle: VehicleType) => void;
   onBook: (message: Extract<CopilotMessage, { kind: "quote" }>) => void;
+  onExplain: (message: Extract<CopilotMessage, { kind: "quote" }>) => void;
 }) {
   const palette = usePalette();
   if (message.role === "user") {
@@ -685,6 +729,7 @@ function MessageView({
           palette={palette}
           onVehicle={onVehicle}
           onBook={() => onBook(message)}
+          onExplain={() => onExplain(message)}
         />
       );
       break;
@@ -864,11 +909,13 @@ function QuoteCard({
   palette,
   onVehicle,
   onBook,
+  onExplain,
 }: {
   message: Extract<CopilotMessage, { kind: "quote" }>;
   palette: Palette;
   onVehicle: (vehicle: VehicleType) => void;
   onBook: () => void;
+  onExplain: () => void;
 }) {
   const { quote, vehicle } = message;
   return (
@@ -892,7 +939,7 @@ function QuoteCard({
           <View>
             <Text style={[styles.fareLabel, { color: palette.muted }]}>Estimated fare</Text>
             <Text style={[styles.fare, { color: palette.text }]}>
-              {formatMoney(quote.fare, quote.currency)}
+              {formatMoney(fareFor(quote, vehicle), quote.currency)}
             </Text>
           </View>
           <View style={{ alignItems: "flex-end", gap: 4 }}>
@@ -949,6 +996,21 @@ function QuoteCard({
             ))}
           </View>
         ) : null}
+        {message.pickupNote ? (
+          <View style={[styles.noteBox, { backgroundColor: palette.raised }]}>
+            <Text style={[styles.noteLabel, { color: palette.muted }]}>Note for your driver</Text>
+            <Text style={[styles.noteText, { color: palette.text }]}>{message.pickupNote}</Text>
+          </View>
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          onPress={onExplain}
+          hitSlop={8}
+          style={({ pressed }) => [styles.explain, { opacity: pressed ? 0.6 : 1 }]}
+        >
+          <CircleHelp size={14} color={palette.brandText} strokeWidth={2.3} />
+          <Text style={[styles.explainText, { color: palette.brandText }]}>Why this price?</Text>
+        </Pressable>
       </View>
       <View style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
         <Button label="Review and book" icon={ArrowRight} size="lg" onPress={onBook} />
@@ -1026,6 +1088,11 @@ function Typing({ label, showName }: { label: string; showName: boolean }) {
 }
 
 const styles = StyleSheet.create({
+  noteBox: { borderRadius: 12, gap: 3, paddingHorizontal: 12, paddingVertical: 10 },
+  noteLabel: { fontFamily: FONT.medium, fontSize: 12 },
+  noteText: { fontFamily: FONT.medium, fontSize: 14, lineHeight: 19 },
+  explain: { alignItems: "center", alignSelf: "flex-start", flexDirection: "row", gap: 6 },
+  explainText: { fontFamily: FONT.bold, fontSize: 13.5 },
   header: {
     alignItems: "center",
     borderBottomWidth: StyleSheet.hairlineWidth,

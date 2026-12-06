@@ -1,11 +1,13 @@
 import { authenticatedClerkUserId, unauthorizedResponse } from "@/lib/server/auth";
-import { getSql } from "@/lib/server/db";
+import { describeError, getSql } from "@/lib/server/db";
+import { expireStaleSearches } from "@/lib/server/ride-lifecycle";
 
 export async function GET(request: Request) {
   const clerkId = await authenticatedClerkUserId(request);
   if (!clerkId) return unauthorizedResponse();
   try {
     const sql = getSql();
+    await expireStaleSearches(sql, clerkId);
     const rides = await sql`
       SELECT r.ride_id, r.origin_address, r.destination_address, r.origin_latitude,
         r.origin_longitude, r.destination_latitude, r.destination_longitude, r.ride_time,
@@ -22,7 +24,7 @@ export async function GET(request: Request) {
     `;
     return Response.json({ data: rides });
   } catch (error) {
-    console.error("Ride history lookup failed:", error instanceof Error ? error.name : "unknown");
+    console.error("Ride history lookup failed:", describeError(error));
     return Response.json({ error: "Unable to load your ride history." }, { status: 500 });
   }
 }

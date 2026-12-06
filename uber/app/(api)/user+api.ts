@@ -4,7 +4,7 @@ import {
   isRideyAdmin,
   unauthorizedResponse,
 } from "@/lib/server/auth";
-import { getSql } from "@/lib/server/db";
+import { describeError, getSql } from "@/lib/server/db";
 
 async function syncAccount(request: Request) {
   const clerkId = await authenticatedClerkUserId(request);
@@ -70,7 +70,7 @@ export async function GET(request: Request) {
     if ("response" in result) return result.response;
     return Response.json({ data: result.data, accountIntent: result.data.accountIntent });
   } catch (error) {
-    console.error("Ridey profile sync failed:", error instanceof Error ? error.name : "unknown");
+    console.error("Ridey profile sync failed:", describeError(error));
     return Response.json({ error: "Unable to sync your Ridey profile." }, { status: 500 });
   }
 }
@@ -84,7 +84,7 @@ export async function POST(request: Request) {
       { status: 200 },
     );
   } catch (error) {
-    console.error("Ridey profile sync failed:", error instanceof Error ? error.name : "unknown");
+    console.error("Ridey profile sync failed:", describeError(error));
     return Response.json({ error: "Unable to sync your Ridey profile." }, { status: 500 });
   }
 }

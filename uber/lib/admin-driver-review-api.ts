@@ -45,3 +45,24 @@ export async function documentViewUrl(getToken: GetToken, documentId: number): P
   );
   return result.data.url;
 }
+
+/** What the AI read from a document photo. Advice for the reviewer, never a decision. */
+export type DocumentAiCheck = {
+  checked: boolean;
+  ok: boolean;
+  issues: string[];
+  seen?: { nameOnDocument?: string | null; expiry?: string | null };
+  reason?: string;
+};
+
+export async function checkDocumentWithAi(
+  getToken: GetToken,
+  documentId: number,
+): Promise<DocumentAiCheck> {
+  const result = await authenticatedFetchAPI(
+    `/(api)/admin/driver-documents/${documentId}/check`,
+    getToken,
+    { method: "POST", body: "{}" },
+  );
+  return result.data;
+}

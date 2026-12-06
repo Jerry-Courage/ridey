@@ -18,7 +18,6 @@ import {
   BackHandler,
   Keyboard,
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -30,9 +29,15 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import LocationPicker from "@/components/LocationPicker";
 import { Button, FONT, usePalette } from "@/components/ui/RideyUI";
-import { recentPlaces, shortPlace, type Place } from "@/lib/copilot";
+import { quoteParams, recentPlaces, shortPlace, type Place } from "@/lib/copilot";
 import { useFetch } from "@/lib/fetch";
-import { currentPlace, placeSearchAvailable, requestQuote, searchPlaces } from "@/lib/places";
+import {
+  currentPlace,
+  needsResolving,
+  requestQuote,
+  resolvePlace,
+  searchPlaces,
+} from "@/lib/places";
 import { useLocationStore } from "@/store";
 
 import type { Ride } from "@/types/type";
@@ -77,6 +82,8 @@ export default function FindRide() {
   const [locating, setLocating] = useState(false);
   const [pricing, setPricing] = useState(false);
   const [error, setError] = useState("");
+  // Google id of the search result whose coordinates are being looked up.
+  const [opening, setOpening] = useState<string | null>(null);
   const inputs = { pickup: useRef<TextInput>(null), destination: useRef<TextInput>(null) };
 
   const focusField = useCallback((field: Field) => {
@@ -123,6 +130,13 @@ export default function FindRide() {
   // Search as the rider types in the focused field.
   const query = texts[active].trim();
   const showingSelection = !!places[active] && query === labelOf(places[active]);
+  // Recent places that match show instantly while the network search runs.
+  const recentMatches = useMemo(() => {
+    const needle = query.toLowerCase();
+    if (needle.length < 2 || showingSelection) return [];
+    return recents.filter((place) => place.address.toLowerCase().includes(needle)).slice(0, 2);
+  }, [query, recents, showingSelection]);
+
   useEffect(() => {
     setSearchError("");
     if (showingSelection || query.length < 2) {
@@ -130,29 +144,27 @@ export default function FindRide() {
       setSearching(false);
       return;
     }
-    if (!placeSearchAvailable) {
-      setResults([]);
-      setSearchError("Search isn't set up in this build. Set the point on the map instead.");
-      return;
-    }
-    let cancelled = false;
+    // Switch to the results view straight away (keeping earlier results) instead of
+    // leaving the shortcuts on screen until the first response arrives.
+    setResults((previous) => previous ?? []);
     setSearching(true);
+    const controller = new AbortController();
     const near = places.pickup ?? null;
     const timer = setTimeout(() => {
-      searchPlaces(query, near, 6)
-        .then((found) => !cancelled && setResults(found))
+      searchPlaces(getToken, query, near, 7, controller.signal)
+        .then((found) => !controller.signal.aborted && setResults(found))
         .catch((caught: unknown) => {
-          if (cancelled) return;
+          if (controller.signal.aborted) return;
           setResults([]);
           setSearchError(
             caught instanceof Error ? caught.message : "Search is unavailable right now.",
           );
         })
-        .finally(() => !cancelled && setSearching(false));
-    }, 300);
+        .finally(() => !controller.signal.aborted && setSearching(false));
+    }, 180);
     return () => {
-      cancelled = true;
       clearTimeout(timer);
+      controller.abort();
     };
     // places.pickup only biases results; don't re-search when it changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -169,13 +181,7 @@ export default function FindRide() {
       const quote = await requestQuote(getToken, pickup, destination);
       router.push({
         pathname: "/(root)/confirm-ride",
-        params: {
-          quoteId: quote.id,
-          fare: String(quote.fare),
-          currency: quote.currency,
-          distance: String(quote.distance),
-          duration: String(quote.duration),
-        },
+        params: quoteParams(quote),
       });
     } catch (caught) {
       setError(
@@ -187,6 +193,24 @@ export default function FindRide() {
   };
 
   const choose = (field: Field, place: Place) => {
+    if (!needsResolving(place)) {
+      apply(field, place);
+      return;
+    }
+    if (opening) return;
+    setOpening(place.placeId!);
+    setError("");
+    resolvePlace(getToken, place)
+      .then((resolved) => apply(field, resolved))
+      .catch((caught: unknown) =>
+        setError(
+          caught instanceof Error ? caught.message : "We couldn't open that place. Try again.",
+        ),
+      )
+      .finally(() => setOpening(null));
+  };
+
+  const apply = (field: Field, place: Place) => {
     const next = { ...places, [field]: place };
     setPlaces(next);
     setTexts((prev) => ({ ...prev, [field]: labelOf(place) }));
@@ -210,7 +234,9 @@ export default function FindRide() {
         return;
       }
     }
-    void priceTrip(next.pickup!, next.destination!);
+    // Both ends are set. Pricing waits for the rider to tap "See prices", so a
+    // mistaken tap only fills the field and can simply be changed.
+    Keyboard.dismiss();
   };
 
   const pickMyLocation = async () => {
@@ -251,7 +277,8 @@ export default function FindRide() {
       <SafeAreaView style={{ flex: 1 }} edges={["top", "bottom"]}>
         <KeyboardAvoidingView
           style={{ flex: 1 }}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          // Android draws edge-to-edge (SDK 54), so the window no longer resizes for the keyboard.
+          behavior="padding"
         >
           {/* Header */}
           <View style={styles.header}>
@@ -392,21 +419,46 @@ export default function FindRide() {
           >
             {results ? (
               <>
-                {results.map((place) => (
+                {searching && results.length ? (
+                  <View style={styles.searchingInline}>
+                    <ActivityIndicator size="small" color={palette.brandText} />
+                    <Text style={[styles.searchingText, { color: palette.faint }]}>
+                      Updating results…
+                    </Text>
+                  </View>
+                ) : null}
+                {recentMatches.map((place) => (
                   <Row
-                    key={`${place.latitude},${place.longitude},${place.address}`}
-                    icon={MapPin}
+                    key={`recent-${place.address}`}
+                    icon={History}
                     title={place.title ?? shortPlace(place.address)}
-                    subtitle={place.subtitle ?? place.address}
+                    subtitle={place.subtitle ?? "Recent"}
                     onPress={() => choose(active, place)}
                   />
                 ))}
+                {results
+                  .filter(
+                    (place) => !recentMatches.some((recent) => recent.address === place.address),
+                  )
+                  .map((place) => (
+                    <Row
+                      key={place.placeId ?? `${place.latitude},${place.longitude},${place.address}`}
+                      icon={MapPin}
+                      title={place.title ?? shortPlace(place.address)}
+                      subtitle={
+                        opening && opening === place.placeId
+                          ? "Opening…"
+                          : (place.subtitle ?? place.address)
+                      }
+                      onPress={() => choose(active, place)}
+                    />
+                  ))}
                 {searching && !results.length ? (
                   <View style={styles.searchingRow}>
                     <ActivityIndicator color={palette.brandText} />
                   </View>
                 ) : null}
-                {!searching && !results.length ? (
+                {!searching && !results.length && !recentMatches.length ? (
                   <Text style={[styles.empty, { color: palette.muted }]}>
                     {searchError || `No places match "${query}".`}
                   </Text>
@@ -653,6 +705,14 @@ const styles = StyleSheet.create({
   rowTitle: { fontFamily: FONT.bold, fontSize: 15 },
   rowSub: { fontFamily: FONT.medium, fontSize: 13, marginTop: 2 },
   searchingRow: { alignItems: "center", paddingVertical: 18 },
+  searchingInline: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 8,
+    paddingBottom: 4,
+    paddingHorizontal: 22,
+  },
+  searchingText: { fontFamily: FONT.medium, fontSize: 12.5 },
   empty: { fontFamily: FONT.medium, fontSize: 14, paddingHorizontal: 22, paddingVertical: 16 },
   footer: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 18, paddingTop: 12 },
   pricing: {

@@ -9,6 +9,9 @@ export async function getGeoapifyQuote(
   const params = new URLSearchParams({
     waypoints: `${origin.latitude},${origin.longitude}|${destination.latitude},${destination.longitude}`,
     mode: "drive",
+    // Typical traffic for the road type instead of empty roads, so trip times
+    // (and the per-minute part of the fare) match what riders actually see.
+    traffic: "approximated",
     format: "json",
     apiKey: key,
   });

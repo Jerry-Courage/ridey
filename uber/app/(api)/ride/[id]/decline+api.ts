@@ -1,6 +1,6 @@
 import { getRideyUser } from "@/lib/server/accounts";
 import { authenticatedClerkUserId, unauthorizedResponse } from "@/lib/server/auth";
-import { getSql } from "@/lib/server/db";
+import { describeError, getSql } from "@/lib/server/db";
 import { getRequiredDriverDocumentIssue } from "@/lib/server/document-expiry";
 
 export async function POST(request: Request, { id }: { id: string }) {
@@ -64,7 +64,7 @@ export async function POST(request: Request, { id }: { id: string }) {
       return Response.json({ error: "This request is no longer available." }, { status: 409 });
     return Response.json({ data: { declined: true } });
   } catch (error) {
-    console.error("Ride decline failed:", error instanceof Error ? error.name : "unknown");
+    console.error("Ride decline failed:", describeError(error));
     return Response.json({ error: "Unable to decline the request." }, { status: 500 });
   }
 }

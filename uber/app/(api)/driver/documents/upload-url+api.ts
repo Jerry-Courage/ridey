@@ -1,6 +1,6 @@
 import { getRideyUser } from "@/lib/server/accounts";
 import { authenticatedClerkUserId, unauthorizedResponse } from "@/lib/server/auth";
-import { getSql } from "@/lib/server/db";
+import { describeError, getSql } from "@/lib/server/db";
 import {
   createDriverDocumentUploadUrl,
   makeDriverDocumentKey,
@@ -112,10 +112,7 @@ export async function POST(request: Request) {
       { status: 201 },
     );
   } catch (error) {
-    console.error(
-      "Driver document upload URL failed:",
-      error instanceof Error ? error.name : "unknown",
-    );
+    console.error("Driver document upload URL failed:", describeError(error));
     return Response.json({ error: "Unable to prepare this document upload." }, { status: 500 });
   }
 }

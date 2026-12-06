@@ -1,6 +1,6 @@
 import { getRideyUser } from "@/lib/server/accounts";
 import { authenticatedClerkUserId, unauthorizedResponse } from "@/lib/server/auth";
-import { getSql } from "@/lib/server/db";
+import { describeError, getSql } from "@/lib/server/db";
 import { getRequiredDriverDocumentIssue } from "@/lib/server/document-expiry";
 
 function distanceKm(
@@ -42,13 +42,20 @@ export async function GET(request: Request) {
       !driver ||
       driver.application_status !== "approved" ||
       !driver.is_online ||
-      driver.is_suspended ||
-      driver.has_active_ride ||
+      driver.is_suspended
+    ) {
+      return Response.json({ data: [], online: false });
+    }
+    if (driver.has_active_ride)
+      return Response.json({ data: [], online: true, reason: "ACTIVE_RIDE" });
+    // Riders can't be matched to a driver whose position is older than 90 seconds;
+    // tell the app so it can send a fresh fix instead of showing an empty queue.
+    if (
       driver.latitude == null ||
       driver.longitude == null ||
       new Date(driver.updated_at).getTime() < Date.now() - 90_000
     ) {
-      return Response.json({ data: [] });
+      return Response.json({ data: [], online: true, reason: "LOCATION_STALE" });
     }
     const docs = await sql`
       SELECT doc.document_type, doc.status, doc.upload_confirmed, doc.expires_on, app.license_expiry
@@ -63,18 +70,21 @@ export async function GET(request: Request) {
       await sql`UPDATE drivers SET is_online = FALSE WHERE id = ${driver.id}`;
       return Response.json({
         data: [],
+        online: false,
         error: `Your ${documentIssue} document needs renewal or review before receiving rides.`,
         code: "DRIVER_DOCUMENTS_BLOCKED",
       });
     }
     const candidates = await sql`
-      SELECT ride_id, origin_address, destination_address, origin_latitude, origin_longitude,
-        destination_latitude, destination_longitude, ride_time, fare_price, currency_code,
-        route_distance_m, requested_at, ride_preferences
-      FROM rides WHERE status = 'searching' AND driver_id IS NULL
-        AND user_id <> ${clerkId}
-        AND requested_at > NOW() - INTERVAL '5 minutes'
-      ORDER BY requested_at ASC LIMIT 60;
+      SELECT r.ride_id, r.origin_address, r.destination_address, r.origin_latitude,
+        r.origin_longitude, r.destination_latitude, r.destination_longitude, r.ride_time,
+        r.fare_price, r.currency_code, r.route_distance_m, r.requested_at, r.ride_preferences,
+        SPLIT_PART(COALESCE(ru.name, ''), ' ', 1) AS rider_first_name
+      FROM rides r LEFT JOIN users ru ON ru.clerk_id = r.user_id
+      WHERE r.status = 'searching' AND r.driver_id IS NULL
+        AND r.user_id <> ${clerkId}
+        AND r.requested_at > NOW() - INTERVAL '5 minutes'
+      ORDER BY r.requested_at ASC LIMIT 60;
     `;
     const radius = Math.min(50, Math.max(1, Number(process.env.RIDE_MATCH_RADIUS_KM ?? 20)));
     const declined =
@@ -92,9 +102,9 @@ export async function GET(request: Request) {
         ? [{ ...ride, pickup_distance_km: Number(pickupDistanceKm.toFixed(1)) }]
         : [];
     });
-    return Response.json({ data });
+    return Response.json({ data, online: true });
   } catch (error) {
-    console.error("Driver ride queue failed:", error instanceof Error ? error.name : "unknown");
+    console.error("Driver ride queue failed:", describeError(error));
     return Response.json({ error: "Unable to load ride requests." }, { status: 500 });
   }
 }

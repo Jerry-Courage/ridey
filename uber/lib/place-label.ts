@@ -53,6 +53,43 @@ export function labelPlace(
   return { ...coords, title, subtitle, address: [title, subtitle].filter(Boolean).join(", ") };
 }
 
+function metersBetween(a: Coords, b: Coords) {
+  const rad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = rad(b.latitude - a.latitude);
+  const dLon = rad(b.longitude - a.longitude);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(dLon / 2) ** 2;
+  return 6_371_000 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+/**
+ * Appends results from a second source, skipping any that are the same spot
+ * (within `minMeters`) or the same name as one we already have.
+ */
+export function mergePlaces(primary: Place[], extra: Place[], limit: number, minMeters = 120) {
+  const out = [...primary];
+  for (const place of extra) {
+    if (out.length >= limit) break;
+    const duplicate = out.some(
+      (existing) =>
+        metersBetween(existing, place) < minMeters ||
+        (existing.title ?? existing.address).toLowerCase() ===
+          (place.title ?? place.address).toLowerCase(),
+    );
+    if (!duplicate) out.push(place);
+  }
+  return out.slice(0, limit);
+}
+
+/** "knust senior high" -> "Knust Senior High", for names we only know from the rider's query. */
+export function titleCase(text: string) {
+  return text
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/\b\p{L}/gu, (letter) => letter.toUpperCase());
+}
+
 export type ExpoAddress = {
   name?: string | null;
   street?: string | null;

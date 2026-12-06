@@ -1,5 +1,7 @@
 import {
   confirmRideParams,
+  fareFor,
+  quoteFromParams,
   detectVehicle,
   formatDistance,
   formatDuration,
@@ -89,8 +91,32 @@ describe("presentation helpers", () => {
       currency: "GHS",
       distance: "5400",
       duration: "540",
+      pricing: "{}",
       vehicle: "bike",
     });
+  });
+
+  it("carries per-vehicle prices to the confirm screen and back", () => {
+    const quote = {
+      id: "8",
+      fare: 23.5,
+      currency: "GHS",
+      distance: 8000,
+      duration: 1500,
+      fares: { car: 23.5, keke: 19, bike: 14.5 },
+      surge: { car: 1.2, keke: 1, bike: 1 },
+      rush: true,
+      bookingFee: 1,
+    };
+    const restored = quoteFromParams(confirmRideParams(quote, "keke"));
+    expect(restored).toEqual(quote);
+    expect(fareFor(restored!, "keke")).toBe(19);
+    // Quotes made before per-vehicle pricing fall back to the single fare.
+    expect(fareFor({ id: "1", fare: 30, currency: "GHS", distance: 1, duration: 1 }, "bike")).toBe(
+      30,
+    );
+    expect(quoteFromParams({ quoteId: "2", fare: "12", pricing: "not json" })?.fare).toBe(12);
+    expect(quoteFromParams({})).toBeNull();
   });
 
   it("lists distinct recent destinations, newest first", () => {

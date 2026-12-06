@@ -1,23 +1,7 @@
 import { useAuth } from "@clerk/clerk-expo";
-import { RideyIcon as Ionicons } from "@/components/RideyIcon";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import { router } from "expo-router";
-import { useColorScheme } from "nativewind";
-import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Animated,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import {
   CarFront,
   ClipboardCheck,
@@ -27,9 +11,24 @@ import {
   UserRound,
   type LucideIcon,
 } from "lucide-react-native";
+import { useColorScheme } from "nativewind";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Animated,
+  KeyboardAvoidingView,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 import CustomButton from "@/components/CustomButton";
 import GlassSurface from "@/components/GlassSurface";
+import { RideyIcon as Ionicons } from "@/components/RideyIcon";
 import RideyIconBadge from "@/components/RideyIconBadge";
 import { RIDEY_COLORS } from "@/constants/theme";
 import { authenticatedFetchAPI } from "@/lib/fetch";
@@ -357,11 +356,31 @@ export default function DriverApplication() {
         },
         ...current.filter((item) => item.document_type !== type),
       ]);
-      setNotice({
-        title: "Document saved",
-        message: "Your file is stored securely. Add the remaining documents when you’re ready.",
-        tone: "success",
-      });
+      // Quick AI look at photos so the driver can fix a blurry or wrong picture before review.
+      const check = asset.mimeType?.startsWith("image/")
+        ? await authenticatedFetchAPI("/(api)/driver/documents/check", getToken, {
+            method: "POST",
+            body: JSON.stringify({ documentId: signed.data.documentId }),
+          }).catch(() => null)
+        : null;
+      const issues: string[] =
+        check?.data?.checked && !check.data.ok && Array.isArray(check.data.issues)
+          ? check.data.issues
+          : [];
+      setNotice(
+        issues.length
+          ? {
+              title: "Saved, but please check this photo",
+              message: `${issues.join(" ")} You can upload a clearer one now, or keep it and a reviewer will look.`,
+              tone: "info",
+            }
+          : {
+              title: "Document saved",
+              message:
+                "Your file is stored securely. Add the remaining documents when you’re ready.",
+              tone: "success",
+            },
+      );
       if (!renewal) setStep("documents");
       else await loadApplication();
     } catch (caught) {
@@ -424,7 +443,8 @@ export default function DriverApplication() {
     >
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        // Android draws edge-to-edge (SDK 54), so the window no longer resizes for the keyboard.
+        behavior="padding"
       >
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.topBar}>

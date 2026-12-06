@@ -165,6 +165,12 @@ declare interface RideIntent {
   bags: number;
   arriveBy: string | null;
   tier: RideTier;
+  /** Vehicle the rider named (okada → bike, pragya → keke), if any. */
+  vehicle?: "car" | "bike" | "keke" | null;
+  /** Rider asked for the cheapest way to get there. */
+  cheapest?: boolean;
+  /** Details that help the driver find the rider, e.g. "Blue gate, red shirt". */
+  pickupNote?: string | null;
   summary: string;
 }
 

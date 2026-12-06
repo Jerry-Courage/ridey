@@ -11,6 +11,8 @@ type Props = {
   driver?: LatLng | null;
   focus: "pickup" | "destination";
   fullscreen?: boolean;
+  /** Label on the driver marker; the driver sees "You". */
+  driverLabel?: string;
 };
 
 type GeoapifyRoute = {
@@ -39,6 +41,7 @@ export default function RideRouteMap({
   driver,
   focus,
   fullscreen = false,
+  driverLabel = "Your driver",
 }: Props) {
   const { colorScheme } = useColorScheme();
   const dark = colorScheme === "dark";
@@ -125,11 +128,13 @@ export default function RideRouteMap({
         ) : null}
         <Marker coordinate={pickup} title="Pickup" pinColor="#33A36B" />
         <Marker coordinate={destination} title="Destination" pinColor="#E35B52" />
-        {driver ? <Marker coordinate={driver} title="Your driver" pinColor="#32A875" /> : null}
+        {driver ? <Marker coordinate={driver} title={driverLabel} pinColor="#32A875" /> : null}
       </MapView>
       <View
         style={[
           styles.badge,
+          // Full-screen maps have a back button top-left and a sheet overlapping the bottom.
+          fullscreen && { bottom: 36, left: undefined, right: 12, top: undefined },
           { backgroundColor: dark ? "rgba(16,21,24,0.92)" : "rgba(255,255,255,0.94)" },
         ]}
       >

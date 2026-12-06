@@ -1,3 +1,4 @@
+import { describeError } from "@/lib/server/db";
 import { saveLocalDriverDocument } from "@/lib/server/storage";
 
 export async function PUT(request: Request) {
@@ -23,10 +24,7 @@ export async function PUT(request: Request) {
       );
     return new Response(null, { status: 204 });
   } catch (error) {
-    console.error(
-      "Local driver document upload failed:",
-      error instanceof Error ? error.name : "unknown",
-    );
+    console.error("Local driver document upload failed:", describeError(error));
     return Response.json({ error: "Unable to save this local document." }, { status: 500 });
   }
 }

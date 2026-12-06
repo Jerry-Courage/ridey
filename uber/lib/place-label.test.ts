@@ -2,7 +2,9 @@ import {
   PINNED_TITLE,
   isPlusCode,
   labelPlace,
+  mergePlaces,
   placeFromExpoAddress,
+  titleCase,
   placeFromGeoapify,
 } from "@/lib/place-label";
 
@@ -41,6 +43,35 @@ describe("placeFromExpoAddress", () => {
     const place = placeFromExpoAddress(at, null);
     expect(place.title).toBe(PINNED_TITLE);
     expect(place.address).toBe("6.69210, -1.62440");
+  });
+});
+
+describe("mergePlaces", () => {
+  const mall = { latitude: 5.6227, longitude: -0.1733, address: "Accra Mall", title: "Accra Mall" };
+  it("adds extra results but drops ones at the same spot or with the same name", () => {
+    const nearby = {
+      latitude: 5.6229,
+      longitude: -0.1734,
+      address: "Mall gate",
+      title: "Mall gate",
+    };
+    const sameName = { latitude: 5.7, longitude: -0.2, address: "accra mall", title: "accra mall" };
+    const other = { latitude: 5.55, longitude: -0.2, address: "Osu", title: "Osu" };
+    expect(mergePlaces([mall], [nearby, sameName, other], 5).map((p) => p.title)).toEqual([
+      "Accra Mall",
+      "Osu",
+    ]);
+  });
+
+  it("respects the limit", () => {
+    const other = { latitude: 5.55, longitude: -0.2, address: "Osu", title: "Osu" };
+    expect(mergePlaces([mall], [other], 1)).toHaveLength(1);
+  });
+});
+
+describe("titleCase", () => {
+  it("capitalises each word and tidies spaces", () => {
+    expect(titleCase("  knust   senior high ")).toBe("Knust Senior High");
   });
 });
 

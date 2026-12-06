@@ -19,6 +19,7 @@ import {
   RotateCcw,
   ShieldCheck,
   ShieldOff,
+  Sparkles,
   UserRound,
   X,
 } from "lucide-react-native";
@@ -79,8 +80,10 @@ import {
   type DriverDocumentType,
 } from "@/lib/admin-driver-review";
 import {
+  checkDocumentWithAi,
   decideApplication,
   documentViewUrl,
+  type DocumentAiCheck,
   fetchReviewQueue,
   reviewDocument,
   type ReviewQueue,
@@ -134,6 +137,7 @@ export default function AdminDriverReview() {
   const [sheetError, setSheetError] = useState("");
   const [toast, setToast] = useState<{ message: string; tone: Tone } | null>(null);
   const [barHeight, setBarHeight] = useState(0);
+  const [aiChecks, setAiChecks] = useState<Map<number, DocumentAiCheck>>(new Map());
   // Keep the last sheet's content on screen while it animates closed.
   const shownSheet = useRef<SheetState>(null);
   if (sheet) shownSheet.current = sheet;
@@ -206,6 +210,20 @@ export default function AdminDriverReview() {
       }
     } catch (caught) {
       showToast(errorMessage(caught, "Couldn't open this document."), "danger");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const aiCheckDocument = async (item: ChecklistItem) => {
+    const document = item.document;
+    if (!document || busy) return;
+    setBusy(`ai:${document.id}`);
+    try {
+      const check = await checkDocumentWithAi(getToken, document.id);
+      setAiChecks((current) => new Map(current).set(document.id, check));
+    } catch (caught) {
+      showToast(errorMessage(caught, "The AI check didn't work this time."), "danger");
     } finally {
       setBusy(null);
     }
@@ -492,6 +510,9 @@ export default function AdminDriverReview() {
               opened={!!item.document && opened.has(item.document.id)}
               opening={busy === `open:${item.document?.id}`}
               verifying={busy === `doc:${item.document?.id}`}
+              aiChecking={busy === `ai:${item.document?.id}`}
+              aiCheck={item.document ? aiChecks.get(item.document.id) : undefined}
+              onAiCheck={() => void aiCheckDocument(item)}
               disabled={busy !== null}
               onOpen={() => void openDocument(item)}
               onVerify={() => void verifyDocument(item)}
@@ -1017,6 +1038,9 @@ function DocumentCard({
   opened,
   opening,
   verifying,
+  aiChecking,
+  aiCheck,
+  onAiCheck,
   disabled,
   onOpen,
   onVerify,
@@ -1028,6 +1052,9 @@ function DocumentCard({
   opened: boolean;
   opening: boolean;
   verifying: boolean;
+  aiChecking: boolean;
+  aiCheck?: DocumentAiCheck;
+  onAiCheck: () => void;
   disabled: boolean;
   onOpen: () => void;
   onVerify: () => void;
@@ -1099,6 +1126,23 @@ function DocumentCard({
           </View>
         )}
 
+        {document?.upload_confirmed && state !== "missing" && state !== "uploading" ? (
+          aiCheck ? (
+            <AiCheckResult check={aiCheck} />
+          ) : (
+            <Button
+              label="AI check"
+              icon={Sparkles}
+              variant="ghost"
+              size="sm"
+              loading={aiChecking}
+              disabled={disabled && !aiChecking}
+              onPress={onAiCheck}
+              accessibilityHint="Asks AI to read the photo and point out problems. You still decide."
+            />
+          )
+        ) : null}
+
         {state === "rejected" && document?.review_reason ? (
           <Callout tone="danger" icon={CircleX}>
             {`Sent to driver: "${document.review_reason}"`}
@@ -1150,6 +1194,38 @@ function DocumentCard({
         </View>
       ) : null}
     </View>
+  );
+}
+
+const AI_CHECK_SKIPPED: Record<string, string> = {
+  NOT_A_PHOTO: "This file is a PDF, so AI can't read it. Open it and check by hand.",
+  TOO_LARGE: "This photo is too large for the AI check. Open it and check by hand.",
+  AI_UNAVAILABLE: "AI isn't available right now. Open the file and check by hand.",
+};
+
+function AiCheckResult({ check }: { check: DocumentAiCheck }) {
+  if (!check.checked)
+    return (
+      <Callout tone="neutral" icon={Info}>
+        {AI_CHECK_SKIPPED[check.reason ?? ""] ?? "AI couldn't read this file. Check it by hand."}
+      </Callout>
+    );
+  const seen = [
+    check.seen?.nameOnDocument ? `Name: ${check.seen.nameOnDocument}` : null,
+    check.seen?.expiry ? `Expiry: ${check.seen.expiry}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <Callout
+      tone={check.ok ? "success" : "warning"}
+      icon={Sparkles}
+      title={check.ok ? "AI found no problems" : "AI suggests a closer look"}
+    >
+      {[...check.issues, seen ? `AI read: ${seen}.` : "", "Advice only. You decide."]
+        .filter(Boolean)
+        .join(" ")}
+    </Callout>
   );
 }
 

@@ -6,18 +6,32 @@ function normalizeApiRoute(url: string) {
   return url.replace(/\/\([^/]+\)(?=\/|$)/g, "") || "/";
 }
 
+/** Error from one of our API routes, keeping the HTTP status and machine-readable code. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
 export const fetchAPI = async (url: string, options?: RequestInit) => {
   try {
     const response = await fetch(normalizeApiRoute(url), options);
     if (!response.ok) {
       let message = `Request failed (${response.status})`;
+      let code: string | undefined;
       try {
         const payload = await response.json();
         if (typeof payload?.error === "string") message = payload.error;
+        if (typeof payload?.code === "string") code = payload.code;
       } catch {
         // Keep the status-based message when the server returned no JSON body.
       }
-      throw new Error(message);
+      throw new ApiError(message, response.status, code);
     }
     return await response.json();
   } catch (error) {
