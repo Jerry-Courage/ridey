@@ -203,12 +203,12 @@ const Map = () => {
       {routeLoading && (
         <View className="absolute right-3 top-3 flex-row items-center rounded-full bg-white/95 px-3 py-2">
           <ActivityIndicator size="small" color={RIDEY_COLORS.accent} />
-          <Text className="ml-2 text-[11px] font-JakartaBold text-[#20221F]">Finding route</Text>
+          <Text className="ml-2 text-[11px] font-JakartaBold text-[#1E2023]">Finding route</Text>
         </View>
       )}
       {destinationLatitude != null && destinationLongitude != null && !geoapifyApiKey && (
         <View className="absolute bottom-3 right-3 rounded-full bg-white/95 px-3 py-2">
-          <Text className="text-[10px] font-JakartaSemiBold text-[#555750]">
+          <Text className="text-[10px] font-JakartaSemiBold text-[#4D515A]">
             Add Geoapify key for route preview
           </Text>
         </View>

@@ -14,7 +14,9 @@ export async function rideForParticipant(
   const rows = await sql`
     SELECT r.ride_id, r.status, r.origin_address, r.destination_address,
       r.origin_latitude, r.origin_longitude, r.destination_latitude, r.destination_longitude,
-      r.fare_price, r.currency_code, r.user_id,
+      r.fare_price, r.currency_code, r.user_id, r.ride_time, r.route_distance_m, r.stops,
+      r.current_stop, r.pricing, r.requested_at, r.started_at, r.completed_at, r.scheduled_for,
+      r.driver_id,
       d.first_name AS driver_first_name, d.vehicle_make, d.vehicle_model, d.vehicle_color,
       d.license_plate, loc.latitude AS driver_latitude, loc.longitude AS driver_longitude,
       du.clerk_id AS driver_clerk_id

@@ -5,16 +5,22 @@ import {
   ArrowUp,
   ArrowUpRight,
   Bike,
+  Bookmark,
+  CalendarClock,
   CarFront,
   Check,
   CircleHelp,
   ChevronDown,
   Clock3,
   History,
+  Lightbulb,
   LocateFixed,
   Luggage,
   Map as MapIcon,
   MapPin,
+  Mic,
+  Plus,
+  RotateCcw,
   Navigation,
   PawPrint,
   Route,
@@ -26,6 +32,7 @@ import {
 } from "lucide-react-native";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Animated,
   Easing,
   KeyboardAvoidingView,
@@ -39,6 +46,8 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Button, FONT, usePalette, type Palette } from "@/components/ui/RideyUI";
+import { useHoldToTalk } from "@/components/useHoldToTalk";
+import { say } from "@/components/VoiceButton";
 import {
   STARTER_PROMPTS,
   VEHICLE_LABELS,
@@ -52,9 +61,11 @@ import {
   formatDistance,
   formatDuration,
   formatMoney,
+  askWhenAndWhere,
   looksLikePlace,
   mergeIntent,
   noPlacesFound,
+  wantsLater,
   placesPrompt,
   preferenceChips,
   recentPlaces,
@@ -63,10 +74,23 @@ import {
   type Place,
   type VehicleType,
 } from "@/lib/copilot";
-import { useFetch } from "@/lib/fetch";
+import { authenticatedFetchAPI, useFetch } from "@/lib/fetch";
 import { currentPlace, requestQuote, resolvePlace, searchPlaces } from "@/lib/places";
+import { priceTips } from "@/lib/price-tips";
 import { planRide } from "@/lib/ride-ai";
+import {
+  asksForRepeat,
+  matchSavedPlace,
+  mentionsCommonLabel,
+  parseSaveRequest,
+  savedToPlace,
+  suggestTrip,
+  tripToRepeat,
+  type TripSuggestion,
+} from "@/lib/rider-memory";
+import { describeWhen, parseWhen, withoutWhen } from "@/lib/schedule";
 import { useCopilotStore, useLocationStore, useRideAiStore } from "@/store";
+import { useSavedPlaces } from "@/store/saved-places";
 
 import type { Ride } from "@/types/type";
 
@@ -107,6 +131,17 @@ export default function Chat() {
   const { messages, addMessage, updateMessage, setPlan, reset } = useCopilotStore();
   const { data: rides } = useFetch<Ride[]>(user?.id ? "/(api)/ride" : "", undefined, getToken);
   const recents = useMemo(() => recentPlaces(rides, 3), [rides]);
+  const savedPlaces = useSavedPlaces((state) => state.places);
+  const loadSaved = useSavedPlaces((state) => state.load);
+  const savePlace = useSavedPlaces((state) => state.save);
+  useEffect(() => {
+    if (user?.id) void loadSaved(getToken);
+  }, [getToken, loadSaved, user?.id]);
+  // Re-reads the clock when the rides load; good enough for "around this time" suggestions.
+  const suggestion = useMemo(() => suggestTrip(rides, savedPlaces), [rides, savedPlaces]);
+  const hasYesterday = useMemo(() => !!tripToRepeat(rides, "yesterday"), [rides]);
+  /** After a voice message, Copilot reads its answers aloud until the rider types again. */
+  const voiceMode = useRef(false);
 
   const [draft, setDraft] = useState("");
   const [thinking, setThinking] = useState<string | null>(null);
@@ -124,7 +159,10 @@ export default function Chat() {
     [addMessage],
   );
   const reply = useCallback(
-    (text: string, tone?: "danger") => post({ role: "assistant", kind: "text", text, tone }),
+    (text: string, tone?: "danger") => {
+      if (voiceMode.current) say(text);
+      return post({ role: "assistant", kind: "text", text, tone });
+    },
     [post],
   );
 
@@ -170,7 +208,12 @@ export default function Chat() {
           vehicle,
           preferences: plan.intent ? preferenceChips(plan.intent) : [],
           pickupNote: plan.intent?.pickupNote ?? null,
+          when: plan.when,
         });
+        if (voiceMode.current)
+          say(
+            `${formatMoney(fareFor(quote, vehicle), quote.currency)} for a ${VEHICLE_LABELS[vehicle].toLowerCase()} to ${destination.title ?? shortPlace(destination.address)}. Tap review and book when you're ready.`,
+          );
       } catch (caught) {
         reply(
           caught instanceof Error && caught.message
@@ -212,12 +255,86 @@ export default function Chat() {
     [getToken, post, reply],
   );
 
+  /** "Save this as home" / "My work is Airport City". */
+  const handleSave = useCallback(
+    async ({ label, query }: { label: string; query: string | null }) => {
+      if (!query) {
+        const state = useCopilotStore.getState();
+        const lastQuote = [...state.messages]
+          .reverse()
+          .find((message) => message.role === "assistant" && message.kind === "quote");
+        const place =
+          state.destination ??
+          (lastQuote?.role === "assistant" && lastQuote.kind === "quote"
+            ? lastQuote.destination
+            : null);
+        if (!place) {
+          reply(
+            `Which place should I save as ${label}? Say something like "save Adum as ${label}".`,
+          );
+          return;
+        }
+        setThinking("Saving…");
+        try {
+          await savePlace(getToken, label, place);
+          reply(
+            `Saved ${shortPlace(place.address)} as ${label}. Say "take me to ${label}" any time.`,
+          );
+        } catch (caught) {
+          reply(caught instanceof Error ? caught.message : "Couldn't save that place.", "danger");
+        } finally {
+          setThinking(null);
+        }
+        return;
+      }
+      setThinking(`Looking up ${query}…`);
+      try {
+        const state = useLocationStore.getState();
+        const near =
+          state.userLatitude != null && state.userLongitude != null
+            ? { latitude: state.userLatitude, longitude: state.userLongitude }
+            : null;
+        const places = await searchPlaces(getToken, query, near);
+        if (!places.length) reply(noPlacesFound(query));
+        else post({ role: "assistant", kind: "savePlace", label, query, places });
+      } catch (caught) {
+        reply(caught instanceof Error ? caught.message : "Place search is unavailable.", "danger");
+      } finally {
+        setThinking(null);
+      }
+    },
+    [getToken, post, reply, savePlace],
+  );
+
+  /** "Same as yesterday" / "same as last time": the same pickup and drop-off again. */
+  const repeatTrip = useCallback(
+    async (which: "yesterday" | "last") => {
+      const trip = tripToRepeat(rides, which);
+      if (!trip) {
+        reply(
+          which === "yesterday"
+            ? "I couldn't find a finished trip from yesterday. Where would you like to go?"
+            : "I couldn't find a finished trip to repeat. Where would you like to go?",
+        );
+        return;
+      }
+      setUserLocation(trip.pickup);
+      setPlan({ destination: trip.destination });
+      reply(
+        `Same as ${which === "yesterday" ? "yesterday" : "last time"}: ${shortPlace(trip.pickup.address)} to ${trip.destination.title ?? shortPlace(trip.destination.address)}.`,
+      );
+      await quoteFor(trip.destination);
+    },
+    [quoteFor, reply, rides, setPlan, setUserLocation],
+  );
+
   const send = useCallback(
-    async (raw: string) => {
+    async (raw: string, voice?: { transcript: string; language: string }) => {
       const text = raw.trim();
       if (!text || useCopilotStore.getState().messages.length > 400) return;
       setDraft("");
-      post({ role: "user", text });
+      voiceMode.current = !!voice;
+      post({ role: "user", text, ...(voice ? { voice } : {}) });
       // "Why is it so expensive?" about the trip on screen: answer from the real quote.
       const lastQuote = [...useCopilotStore.getState().messages]
         .reverse()
@@ -226,16 +343,43 @@ export default function Chat() {
         reply(explainFare(lastQuote.quote, lastQuote.vehicle, useCopilotStore.getState().intent));
         return;
       }
+      const saveRequest = parseSaveRequest(text);
+      if (saveRequest) {
+        await handleSave(saveRequest);
+        return;
+      }
+      const repeat = asksForRepeat(text);
+      if (repeat) {
+        await repeatTrip(repeat);
+        return;
+      }
       setThinking("Planning your ride…");
       try {
         const before = useCopilotStore.getState();
+        // "Tomorrow at 7am" books ahead; the place search shouldn't see the time.
+        const when = parseWhen(text);
+        // "Book me a ride for later" with no time yet: ask for it.
+        const later = !when && wantsLater(text);
+        const request = when || later ? withoutWhen(text) || text : text;
         const { intent: parsed } = await planRide(
-          text,
+          request,
           useRideAiStore.getState().preferences,
           await getToken(),
         );
         // A bare reply like "Accra Mall" after "Where to?" is the destination itself.
-        if (!parsed.destination && looksLikePlace(text)) parsed.destination = text;
+        if (!parsed.destination && looksLikePlace(request)) parsed.destination = request;
+        // Saved places: "take me home", "from work to mum's house".
+        const saved = useSavedPlaces.getState().places;
+        const savedPickup = parsed.pickup ? matchSavedPlace(parsed.pickup, saved) : null;
+        const savedDestination = matchSavedPlace(
+          parsed.destination ?? (parsed.pickup ? "" : request),
+          saved,
+        );
+        if (savedPickup) {
+          setUserLocation(savedToPlace(savedPickup));
+          parsed.pickup = null;
+        }
+        if (savedDestination) parsed.destination = savedDestination.label;
         const intent = mergeIntent(before.intent, parsed);
         const vehicle = detectVehicle(text, intent, before.vehicle);
         const newDestination =
@@ -243,7 +387,12 @@ export default function Chat() {
         setPlan({
           intent,
           vehicle,
-          destination: newDestination ? null : before.destination,
+          destination: savedDestination
+            ? savedToPlace(savedDestination)
+            : newDestination
+              ? null
+              : before.destination,
+          when: when ? when.toISOString() : before.when,
         });
         updatePreferences({
           quiet: intent.quiet,
@@ -253,10 +402,30 @@ export default function Chat() {
           bags: intent.bags,
         });
 
-        if (!intent.destination) {
-          reply(askForDestination(intent));
+        if (savedDestination) {
+          post({ role: "assistant", kind: "plan", intent, vehicle });
+          if (intent.pickup) await findPlaces("pickup", intent.pickup);
+          else await quoteFor(savedToPlace(savedDestination));
           return;
         }
+        // "Take me home" before Home is saved.
+        const unknown = mentionsCommonLabel(request);
+        if (
+          unknown &&
+          (!parsed.destination ||
+            /^(?:my\s+)?(?:home|work|office|campus|school|gym|church)$/i.test(parsed.destination))
+        ) {
+          setPlan({ intent: { ...intent, destination: null } });
+          reply(
+            `I don't know where your ${unknown.toLowerCase()} is yet. Say "my ${unknown.toLowerCase()} is …" with the place, and I'll remember it.`,
+          );
+          return;
+        }
+        if (!intent.destination) {
+          reply(later ? askWhenAndWhere(false) : askForDestination(intent));
+          return;
+        }
+        if (later) reply(askWhenAndWhere(true));
         // Rider gave a pickup for a trip we're already planning.
         if (!newDestination && parsed.pickup && before.destination) {
           await findPlaces("pickup", parsed.pickup);
@@ -275,8 +444,52 @@ export default function Chat() {
         setThinking(null);
       }
     },
-    [findPlaces, getToken, post, quoteFor, reply, setPlan, updatePreferences],
+    [
+      findPlaces,
+      getToken,
+      handleSave,
+      post,
+      quoteFor,
+      repeatTrip,
+      reply,
+      setPlan,
+      setUserLocation,
+      updatePreferences,
+    ],
   );
+
+  const chooseSaved = async (messageId: string, label: string, index: number, picked: Place) => {
+    if (thinking) return;
+    setThinking("Saving…");
+    try {
+      const place = await resolvePlace(getToken, picked);
+      updateMessage(messageId, { selected: index });
+      await savePlace(getToken, label, place);
+      reply(
+        `Saved ${place.title ?? shortPlace(place.address)} as ${label}. Say "take me to ${label}" any time.`,
+      );
+    } catch (caught) {
+      reply(caught instanceof Error ? caught.message : "Couldn't save that place.", "danger");
+    } finally {
+      setThinking(null);
+    }
+  };
+
+  const talk = useHoldToTalk({
+    onClip: async (audio, mimeType) => {
+      const result = await authenticatedFetchAPI("/(api)/ai/listen", getToken, {
+        method: "POST",
+        body: JSON.stringify({ audio, mimeType }),
+      });
+      if (!talk.isLive()) return;
+      const heard = result.data as { transcript: string; english: string; language: string };
+      if (!heard.english) {
+        talk.setMessage("I didn't catch that. Hold the mic and try again.");
+        return;
+      }
+      await send(heard.english, { transcript: heard.transcript, language: heard.language });
+    },
+  });
 
   const choosePlace = async (
     messageId: string,
@@ -343,7 +556,7 @@ export default function Chat() {
     setDestinationLocation(message.destination);
     router.push({
       pathname: "/(root)/confirm-ride",
-      params: confirmRideParams(message.quote, message.vehicle, message.pickupNote),
+      params: confirmRideParams(message.quote, message.vehicle, message.pickupNote, message.when),
     });
   };
 
@@ -351,6 +564,7 @@ export default function Chat() {
     if (thinking) return;
     reset();
     setDraft("");
+    voiceMode.current = false;
   };
 
   // Prompts handed over from the home screen are sent once each.
@@ -375,7 +589,10 @@ export default function Chat() {
     lastMessage.kind === "text" &&
     !lastMessage.tone;
 
-  const showRecents = !thinking && (messages.length === 0 || askingForPlace) && recents.length > 0;
+  const showRecents =
+    !thinking &&
+    (messages.length === 0 || askingForPlace) &&
+    recents.length + savedPlaces.length > 0;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: palette.canvas }} edges={["top"]}>
@@ -436,7 +653,14 @@ export default function Chat() {
           }
         >
           {messages.length === 0 ? (
-            <Welcome firstName={firstName} onPrompt={(prompt) => void send(prompt)} />
+            <Welcome
+              firstName={firstName}
+              onPrompt={(prompt) => void send(prompt)}
+              suggestion={suggestion}
+              saved={savedPlaces.slice(0, 4).map(savedToPlace)}
+              hasYesterday={hasYesterday}
+              onPlace={(place) => void pickRecent(place)}
+            />
           ) : (
             messages.map((message, index) => (
               <MessageView
@@ -446,6 +670,9 @@ export default function Chat() {
                 busy={!!thinking}
                 onChoosePlace={(purpose, index, place) =>
                   void choosePlace(message.id, purpose, index, place)
+                }
+                onChooseSaved={(label, index, place) =>
+                  void chooseSaved(message.id, label, index, place)
                 }
                 onUseLocation={() => void shareLocation(message.id)}
                 onVehicle={(vehicle) => {
@@ -493,14 +720,26 @@ export default function Chat() {
                     }}
                   />
                 ))
-              : recents.map((place) => (
-                  <QuickReply
-                    key={place.address}
-                    icon={History}
-                    label={place.title ?? shortPlace(place.address)}
-                    onPress={() => void pickRecent(place)}
-                  />
-                ))}
+              : [
+                  ...savedPlaces
+                    .slice(0, 3)
+                    .map((place) => (
+                      <QuickReply
+                        key={`saved-${place.id}`}
+                        icon={Bookmark}
+                        label={place.label}
+                        onPress={() => void pickRecent(savedToPlace(place))}
+                      />
+                    )),
+                  ...recents.map((place) => (
+                    <QuickReply
+                      key={place.address}
+                      icon={History}
+                      label={place.title ?? shortPlace(place.address)}
+                      onPress={() => void pickRecent(place)}
+                    />
+                  )),
+                ]}
           </ScrollView>
         ) : null}
 
@@ -516,7 +755,15 @@ export default function Chat() {
               ref={inputRef}
               value={draft}
               onChangeText={setDraft}
-              placeholder={messages.length ? "Reply to Copilot" : "Where are you going?"}
+              placeholder={
+                talk.state === "listening"
+                  ? "Listening… let go when done"
+                  : talk.state === "thinking"
+                    ? "Working out what you said…"
+                    : messages.length
+                      ? "Reply to Copilot"
+                      : "Where are you going?"
+              }
               placeholderTextColor={palette.faint}
               multiline
               maxLength={600}
@@ -526,26 +773,62 @@ export default function Chat() {
               submitBehavior="submit"
               returnKeyType="send"
             />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Send"
-              disabled={!draft.trim() || !!thinking}
-              onPress={() => void send(draft)}
-              style={({ pressed }) => [
-                styles.send,
-                {
-                  backgroundColor: draft.trim() && !thinking ? palette.brand : palette.raised,
-                  transform: [{ scale: pressed ? 0.92 : 1 }],
-                },
-              ]}
-            >
-              <ArrowUp
-                size={19}
-                color={draft.trim() && !thinking ? palette.onBrand : palette.faint}
-                strokeWidth={2.6}
-              />
-            </Pressable>
+            {!draft.trim() ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Hold to talk to Copilot"
+                accessibilityHint="Speak in English, Pidgin or Twi"
+                disabled={!!thinking || talk.state === "thinking"}
+                onPressIn={talk.pressIn}
+                onPressOut={talk.pressOut}
+                style={[
+                  styles.send,
+                  {
+                    backgroundColor:
+                      talk.state === "listening" ? palette.tone.danger.fg : palette.tone.brand.bg,
+                    transform: [{ scale: talk.state === "listening" ? 1.12 : 1 }],
+                  },
+                ]}
+              >
+                {talk.state === "thinking" ? (
+                  <ActivityIndicator size="small" color={palette.brandText} />
+                ) : (
+                  <Mic
+                    size={19}
+                    color={talk.state === "listening" ? "#FFFFFF" : palette.brandText}
+                    strokeWidth={2.4}
+                  />
+                )}
+              </Pressable>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Send"
+                disabled={!draft.trim() || !!thinking}
+                onPress={() => void send(draft)}
+                style={({ pressed }) => [
+                  styles.send,
+                  {
+                    backgroundColor: draft.trim() && !thinking ? palette.brand : palette.raised,
+                    transform: [{ scale: pressed ? 0.92 : 1 }],
+                  },
+                ]}
+              >
+                <ArrowUp
+                  size={19}
+                  color={draft.trim() && !thinking ? palette.onBrand : palette.faint}
+                  strokeWidth={2.6}
+                />
+              </Pressable>
+            )}
           </View>
+          {talk.message ? (
+            <Text style={[styles.micHint, { color: palette.muted }]}>{talk.message}</Text>
+          ) : !messages.length ? (
+            <Text style={[styles.micHint, { color: palette.faint }]}>
+              Hold the mic to speak in English, Pidgin or Twi
+            </Text>
+          ) : null}
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -585,9 +868,17 @@ function AssistantName() {
 function Welcome({
   firstName,
   onPrompt,
+  suggestion,
+  saved,
+  hasYesterday,
+  onPlace,
 }: {
   firstName?: string | null;
   onPrompt: (prompt: string) => void;
+  suggestion: TripSuggestion | null;
+  saved: Place[];
+  hasYesterday: boolean;
+  onPlace: (place: Place) => void;
 }) {
   const palette = usePalette();
   return (
@@ -603,7 +894,90 @@ function Welcome({
         </Text>
       </View>
 
-      <View style={{ gap: 8, marginTop: 28 }}>
+      {suggestion ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Ride to ${suggestion.label}`}
+          onPress={() => onPlace(suggestion.place)}
+          style={({ pressed }) => [
+            styles.suggestion,
+            { backgroundColor: palette.tone.brand.bg, opacity: pressed ? 0.8 : 1 },
+          ]}
+        >
+          <View style={[styles.starterIcon, { backgroundColor: palette.brand }]}>
+            <Sparkles size={16} color="#FFFFFF" strokeWidth={2.2} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.suggestionReason, { color: palette.brandText }]}>
+              {suggestion.reason}
+            </Text>
+            <Text style={[styles.starterText, { color: palette.text }]} numberOfLines={1}>
+              Ride to {suggestion.label}
+            </Text>
+          </View>
+          <ArrowRight size={17} color={palette.brandText} strokeWidth={2.4} />
+        </Pressable>
+      ) : null}
+
+      <View style={styles.savedRow}>
+        {saved.map((place) => (
+          <Pressable
+            key={place.address + place.title}
+            accessibilityRole="button"
+            accessibilityLabel={`Ride to ${place.title}`}
+            onPress={() => onPlace(place)}
+            style={({ pressed }) => [
+              styles.savedChip,
+              {
+                backgroundColor: palette.card,
+                borderColor: palette.border,
+                opacity: pressed ? 0.7 : 1,
+              },
+            ]}
+          >
+            <Bookmark size={13} color={palette.brandText} strokeWidth={2.4} />
+            <Text style={[styles.savedChipText, { color: palette.text }]} numberOfLines={1}>
+              {place.title}
+            </Text>
+          </Pressable>
+        ))}
+        {hasYesterday ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => onPrompt("Same as yesterday")}
+            style={({ pressed }) => [
+              styles.savedChip,
+              {
+                backgroundColor: palette.card,
+                borderColor: palette.border,
+                opacity: pressed ? 0.7 : 1,
+              },
+            ]}
+          >
+            <RotateCcw size={13} color={palette.brandText} strokeWidth={2.4} />
+            <Text style={[styles.savedChipText, { color: palette.text }]}>Same as yesterday</Text>
+          </Pressable>
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push("/(root)/saved-places")}
+          style={({ pressed }) => [
+            styles.savedChip,
+            {
+              backgroundColor: palette.card,
+              borderColor: palette.border,
+              opacity: pressed ? 0.7 : 1,
+            },
+          ]}
+        >
+          <Plus size={13} color={palette.muted} strokeWidth={2.4} />
+          <Text style={[styles.savedChipText, { color: palette.muted }]}>
+            {saved.length ? "Edit places" : "Save Home, Work…"}
+          </Text>
+        </Pressable>
+      </View>
+
+      <View style={{ gap: 8, marginTop: 20 }}>
         {STARTER_PROMPTS.map((item, index) => {
           const Icon = STARTER_ICONS[index] ?? Sparkles;
           return (
@@ -643,6 +1017,7 @@ function MessageView({
   showName,
   busy,
   onChoosePlace,
+  onChooseSaved,
   onUseLocation,
   onVehicle,
   onBook,
@@ -652,6 +1027,7 @@ function MessageView({
   showName: boolean;
   busy: boolean;
   onChoosePlace: (purpose: "destination" | "pickup", index: number, place: Place) => void;
+  onChooseSaved: (label: string, index: number, place: Place) => void;
   onUseLocation: () => void;
   onVehicle: (vehicle: VehicleType) => void;
   onBook: (message: Extract<CopilotMessage, { kind: "quote" }>) => void;
@@ -664,6 +1040,16 @@ function MessageView({
         <View style={[styles.userBubble, { backgroundColor: palette.tone.brand.bg }]}>
           <Text style={[styles.userText, { color: palette.text }]}>{message.text}</Text>
         </View>
+        {message.voice ? (
+          <View style={styles.heardRow}>
+            <Mic size={11} color={palette.faint} strokeWidth={2.4} />
+            <Text style={[styles.heardText, { color: palette.faint }]} numberOfLines={2}>
+              {message.voice.language === "english"
+                ? "Spoken"
+                : `Heard in ${message.voice.language === "twi" ? "Twi" : message.voice.language === "pidgin" ? "Pidgin" : "a mix"}: “${message.voice.transcript}”`}
+            </Text>
+          </View>
+        ) : null}
       </View>
     );
   }
@@ -684,7 +1070,36 @@ function MessageView({
       break;
     case "places":
       body = (
-        <PlacesCard message={message} palette={palette} busy={busy} onChoose={onChoosePlace} />
+        <PlacesCard
+          prompt={placesPrompt(message.purpose, message.query, message.places.length)}
+          places={message.places}
+          selected={message.selected}
+          palette={palette}
+          busy={busy}
+          onChoose={(index, place) => onChoosePlace(message.purpose, index, place)}
+          moreLabel="Not here? Search or pick on the map"
+          onMore={() =>
+            message.purpose === "pickup" ? openPickupPicker() : router.push("/(root)/find-ride")
+          }
+        />
+      );
+      break;
+    case "savePlace":
+      body = (
+        <PlacesCard
+          prompt={
+            message.places.length === 1
+              ? `Save this as ${message.label}?`
+              : `Which one should I save as ${message.label}?`
+          }
+          places={message.places}
+          selected={message.selected}
+          palette={palette}
+          busy={busy}
+          onChoose={(index, place) => onChooseSaved(message.label, index, place)}
+          moreLabel="Not here? Add it in Saved places"
+          onMore={() => router.push("/(root)/saved-places")}
+        />
       );
       break;
     case "needsPickup":
@@ -816,34 +1231,40 @@ function PlanCard({
 }
 
 function PlacesCard({
-  message,
+  prompt,
+  places: all,
+  selected,
   palette,
   busy,
   onChoose,
+  moreLabel,
+  onMore,
 }: {
-  message: Extract<CopilotMessage, { kind: "places" }>;
+  prompt: string;
+  places: Place[];
+  selected?: number;
   palette: Palette;
   busy: boolean;
-  onChoose: (purpose: "destination" | "pickup", index: number, place: Place) => void;
+  onChoose: (index: number, place: Place) => void;
+  moreLabel: string;
+  onMore: () => void;
 }) {
-  const resolved = message.selected != null;
-  const places = resolved ? [message.places[message.selected!]] : message.places;
+  const resolved = selected != null;
+  const places = resolved ? [all[selected]] : all;
   return (
     <View style={{ gap: 10 }}>
-      <Text style={[styles.botText, { color: palette.text }]}>
-        {placesPrompt(message.purpose, message.query, message.places.length)}
-      </Text>
+      <Text style={[styles.botText, { color: palette.text }]}>{prompt}</Text>
       <View
         style={[styles.placeList, { backgroundColor: palette.card, borderColor: palette.border }]}
       >
         {places.map((place, index) => {
-          const realIndex = resolved ? message.selected! : index;
+          const realIndex = resolved ? selected : index;
           return (
             <Pressable
               key={place.address}
               accessibilityRole="button"
               disabled={resolved || busy}
-              onPress={() => onChoose(message.purpose, realIndex, place)}
+              onPress={() => onChoose(realIndex, place)}
               style={({ pressed }) => [
                 styles.place,
                 index > 0 && {
@@ -882,9 +1303,7 @@ function PlacesCard({
         {!resolved ? (
           <Pressable
             accessibilityRole="button"
-            onPress={() =>
-              message.purpose === "pickup" ? openPickupPicker() : router.push("/(root)/find-ride")
-            }
+            onPress={onMore}
             style={({ pressed }) => [
               styles.place,
               { borderTopColor: palette.border, borderTopWidth: StyleSheet.hairlineWidth },
@@ -895,7 +1314,7 @@ function PlacesCard({
               <Search size={15} color={palette.muted} strokeWidth={2.2} />
             </View>
             <Text style={[styles.placeSub, { color: palette.muted, flex: 1, marginTop: 0 }]}>
-              Not here? Search or pick on the map
+              {moreLabel}
             </Text>
           </Pressable>
         ) : null}
@@ -918,6 +1337,11 @@ function QuoteCard({
   onExplain: () => void;
 }) {
   const { quote, vehicle } = message;
+  const intent = useCopilotStore((state) => state.intent);
+  const tip = priceTips(quote, vehicle, {
+    bags: intent?.bags ?? 0,
+    pet: !!intent?.petFriendly,
+  })[0];
   return (
     <View
       style={[
@@ -989,8 +1413,21 @@ function QuoteCard({
             );
           })}
         </View>
-        {message.preferences.length ? (
+        {tip ? (
+          <View style={[styles.tip, { backgroundColor: palette.tone.warning.bg }]}>
+            <Lightbulb size={14} color={palette.tone.warning.fg} strokeWidth={2.4} />
+            <Text style={[styles.tipText, { color: palette.text }]}>{tip.text}</Text>
+          </View>
+        ) : null}
+        {message.preferences.length || message.when ? (
           <View style={styles.chips}>
+            {message.when ? (
+              <Chip
+                label={`Pickup ${describeWhen(new Date(message.when))}`}
+                icon={CalendarClock}
+                palette={palette}
+              />
+            ) : null}
             {message.preferences.map((chip) => (
               <Chip key={chip} label={chip} palette={palette} />
             ))}
@@ -1093,6 +1530,32 @@ const styles = StyleSheet.create({
   noteText: { fontFamily: FONT.medium, fontSize: 14, lineHeight: 19 },
   explain: { alignItems: "center", alignSelf: "flex-start", flexDirection: "row", gap: 6 },
   explainText: { fontFamily: FONT.bold, fontSize: 13.5 },
+  tip: { alignItems: "flex-start", borderRadius: 12, flexDirection: "row", gap: 8, padding: 10 },
+  tipText: { flex: 1, fontFamily: FONT.medium, fontSize: 13, lineHeight: 18 },
+  micHint: { fontFamily: FONT.medium, fontSize: 12, marginTop: 6, textAlign: "center" },
+  heardRow: { alignItems: "center", flexDirection: "row", gap: 4, marginTop: 4 },
+  heardText: { fontFamily: FONT.medium, fontSize: 11.5 },
+  suggestion: {
+    alignItems: "center",
+    borderRadius: 18,
+    flexDirection: "row",
+    gap: 12,
+    marginTop: 24,
+    padding: 14,
+  },
+  suggestionReason: { fontFamily: FONT.bold, fontSize: 12, marginBottom: 2 },
+  savedRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 14 },
+  savedChip: {
+    alignItems: "center",
+    borderRadius: 999,
+    borderWidth: 1,
+    flexDirection: "row",
+    gap: 6,
+    maxWidth: 200,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  savedChipText: { fontFamily: FONT.semibold, fontSize: 13 },
   header: {
     alignItems: "center",
     borderBottomWidth: StyleSheet.hairlineWidth,

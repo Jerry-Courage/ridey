@@ -166,7 +166,7 @@ export default function TripMap({
   );
 
   const routeColor = palette.brand;
-  const quietColor = palette.dark ? "rgba(233,238,234,0.45)" : "rgba(31,36,32,0.35)";
+  const quietColor = palette.dark ? "rgba(232,234,239,0.45)" : "rgba(30,32,37,0.35)";
 
   return (
     <View style={StyleSheet.absoluteFill}>

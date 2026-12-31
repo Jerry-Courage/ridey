@@ -104,7 +104,7 @@ export default function RideRouteMap({
     <View
       style={[
         fullscreen ? styles.fullscreenFrame : styles.frame,
-        { backgroundColor: dark ? "#17222C" : "#EEF0EB" },
+        { backgroundColor: dark ? "#17222C" : "#EAECF1" },
       ]}
     >
       <MapView
@@ -126,9 +126,9 @@ export default function RideRouteMap({
             lineJoin="round"
           />
         ) : null}
-        <Marker coordinate={pickup} title="Pickup" pinColor="#33A36B" />
+        <Marker coordinate={pickup} title="Pickup" pinColor="#2B6CF0" />
         <Marker coordinate={destination} title="Destination" pinColor="#E35B52" />
-        {driver ? <Marker coordinate={driver} title={driverLabel} pinColor="#32A875" /> : null}
+        {driver ? <Marker coordinate={driver} title={driverLabel} pinColor="#2B6CF0" /> : null}
       </MapView>
       <View
         style={[
@@ -139,7 +139,7 @@ export default function RideRouteMap({
         ]}
       >
         {loading ? <ActivityIndicator size="small" color={RIDEY_COLORS.accent} /> : null}
-        <Text style={[styles.badgeText, { color: dark ? "#F5F7F5" : "#20221F" }]}>
+        <Text style={[styles.badgeText, { color: dark ? "#F4F7FC" : "#1E2023" }]}>
           {loading ? "Loading route" : focus === "pickup" ? "Route to pickup" : "Trip route"}
         </Text>
       </View>
@@ -176,5 +176,5 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     position: "absolute",
   },
-  missingKeyText: { color: "#F5F7F5", fontSize: 9, fontWeight: "700" },
+  missingKeyText: { color: "#F4F7FC", fontSize: 9, fontWeight: "700" },
 });

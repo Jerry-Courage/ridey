@@ -27,7 +27,7 @@ export async function PATCH(request: Request, { id }: { id: string }) {
       updated = await sql`
         WITH changed AS (
           UPDATE rides SET status = 'cancelled', cancelled_at = NOW(), cancellation_reason = ${String(body.reason ?? "Cancelled by rider").slice(0, 500)}
-          WHERE ride_id = ${rideId} AND user_id = ${clerkId} AND status IN ('requested', 'searching', 'accepted', 'driver_arriving')
+          WHERE ride_id = ${rideId} AND user_id = ${clerkId} AND status IN ('requested', 'scheduled', 'searching', 'accepted', 'driver_arriving')
           RETURNING ride_id, status, driver_id
         ), driver_back_online AS (
           UPDATE drivers SET is_online = TRUE

@@ -13,6 +13,8 @@ export type TripContext = {
   status: string;
   pickup: string;
   dropoff: string;
+  /** The next stop before the drop-off on a multi-stop trip. */
+  nextStop?: string | null;
   driverName?: string | null;
   vehicle?: string | null;
   plate?: string | null;

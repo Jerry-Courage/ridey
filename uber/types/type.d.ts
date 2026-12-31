@@ -53,6 +53,12 @@ declare interface Ride {
   driver_id?: number | null;
   user_id: string;
   created_at: string;
+  requested_at?: string | null;
+  completed_at?: string | null;
+  /** When a booked-ahead ride starts. */
+  scheduled_for?: string | null;
+  schedule_id?: number | null;
+  stops?: { address: string; latitude: number; longitude: number }[] | null;
   driver?: {
     first_name: string;
     last_name: string;

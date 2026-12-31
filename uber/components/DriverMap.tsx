@@ -155,7 +155,7 @@ export default function DriverMap({
             />
             <Polyline
               coordinates={legs[1]}
-              strokeColor={palette.dark ? "#E9EEEA" : "#1F2420"}
+              strokeColor={palette.dark ? "#E8EAEF" : "#1E2025"}
               strokeWidth={4}
               lineCap="round"
               lineJoin="round"
@@ -164,7 +164,7 @@ export default function DriverMap({
         ) : legs.length === 1 ? (
           <Polyline
             coordinates={legs[0]}
-            strokeColor={palette.dark ? "#E9EEEA" : "#1F2420"}
+            strokeColor={palette.dark ? "#E8EAEF" : "#1E2025"}
             strokeWidth={4}
             lineCap="round"
             lineJoin="round"

@@ -2,6 +2,7 @@
 
 export type TripStatus =
   | "requested"
+  | "scheduled"
   | "searching"
   | "accepted"
   | "driver_arriving"
@@ -73,6 +74,8 @@ export function settlementOpen(status: string, settlement: string) {
  */
 export function pollInterval(status: string, settlement: string): number | null {
   if (isLive(status)) return 4000;
+  // A booked ride: check now and then so the screen switches when the search starts.
+  if (status === "scheduled") return 30_000;
   if (settlementOpen(status, settlement)) return 8000;
   return null;
 }
@@ -91,6 +94,11 @@ export function formatCountdown(seconds: number) {
 
 export function riderHeadline(status: string): { title: string; body: string } {
   switch (status) {
+    case "scheduled":
+      return {
+        title: "Ride booked",
+        body: "We'll start finding your driver a couple of minutes before your time.",
+      };
     case "requested":
     case "searching":
       return {

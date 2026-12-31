@@ -31,7 +31,10 @@ import {
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { RideyBuddy } from "@/components/brand/RideyBuddy";
 import MapSheet, { type SheetSnap } from "@/components/MapSheet";
+import RateDriver from "@/components/RateDriver";
+import { FareExplainer, LostItemHelper, SafetyCheckIn } from "@/components/RiderTripExtras";
 import { ReportProblem, TripHelper } from "@/components/TripHelp";
 import TripMap, { type TripPhase } from "@/components/TripMap";
 import { Button, FONT, usePalette, type Palette } from "@/components/ui/RideyUI";
@@ -53,6 +56,8 @@ import {
   type RidePreferencesData,
 } from "@/lib/ride-flow";
 import { formatLeg, navigationLinks, type LegStats } from "@/lib/routes";
+import { describeWhen } from "@/lib/schedule";
+import { cleanStops, nextTarget, type Stop } from "@/lib/stops";
 
 type RideData = {
   ride_id: number;
@@ -72,6 +77,12 @@ type RideData = {
   user_id: string;
   rider_first_name?: string | null;
   ride_preferences?: RidePreferencesData;
+  started_at?: string | null;
+  stops?: Stop[] | null;
+  /** Stops the driver has finished. */
+  current_stop?: number | null;
+  scheduled_for?: string | null;
+  schedule_id?: number | null;
   driver?: {
     first_name: string;
     last_name: string;
@@ -245,10 +256,18 @@ export default function RideStatus() {
 
   const confirmCancel = () =>
     Alert.alert(
-      status === "searching" ? "Cancel this request?" : "Cancel your ride?",
-      status === "searching"
-        ? "Drivers will stop seeing your request."
-        : "Your driver is already on the way.",
+      status === "scheduled"
+        ? "Cancel this booking?"
+        : status === "searching"
+          ? "Cancel this request?"
+          : "Cancel your ride?",
+      status === "scheduled"
+        ? ride?.schedule_id
+          ? "Only this trip is cancelled. Your repeat ride stays on."
+          : "Nothing has been charged."
+        : status === "searching"
+          ? "Drivers will stop seeing your request."
+          : "Your driver is already on the way.",
       [
         { text: "Keep ride", style: "cancel" },
         {
@@ -269,6 +288,36 @@ export default function RideStatus() {
       },
     ]);
 
+  const confirmStopRepeat = () =>
+    Alert.alert("Stop this repeat ride?", "Upcoming trips from it will be cancelled.", [
+      { text: "Keep it", style: "cancel" },
+      {
+        text: "Stop repeating",
+        style: "destructive",
+        onPress: () =>
+          void run(
+            () =>
+              authenticatedFetchAPI(
+                `/(api)/ride/upcoming?schedule=${ride?.schedule_id}`,
+                getToken,
+                { method: "DELETE" },
+              ),
+            "Couldn't stop the repeat ride.",
+          ),
+      },
+    ]);
+
+  /** Driver finished a stop on a multi-stop trip. */
+  const finishStop = (stopNumber: number) =>
+    run(
+      () =>
+        authenticatedFetchAPI(`/(api)/ride/${rideId}/stop`, getToken, {
+          method: "POST",
+          body: JSON.stringify({ done: stopNumber }),
+        }),
+      "Couldn't update the stop.",
+    );
+
   const confirmComplete = (next: string, label: string) => {
     if (next !== "completed") return void changeStatus(next);
     Alert.alert("Complete this trip?", "Only do this once the rider has been dropped off.", [
@@ -283,10 +332,16 @@ export default function RideStatus() {
   const openNavigation = async () => {
     if (!ride) return;
     const toPickup = status === "accepted" || status === "driver_arriving";
-    const target = {
-      latitude: Number(toPickup ? ride.origin_latitude : ride.destination_latitude),
-      longitude: Number(toPickup ? ride.origin_longitude : ride.destination_longitude),
-    };
+    // During the trip: the next stop, then the drop-off.
+    const next = nextTarget(cleanStops(ride.stops), Number(ride.current_stop) || 0, {
+      address: ride.destination_address,
+      latitude: Number(ride.destination_latitude),
+      longitude: Number(ride.destination_longitude),
+    });
+    const target = toPickup
+      ? { latitude: Number(ride.origin_latitude), longitude: Number(ride.origin_longitude) }
+      : next.point;
+    const targetName = shortPlace(toPickup ? ride.origin_address : next.address);
     // Turn-by-turn inside Ridey when this build has it; otherwise hand off to a maps app.
     if (inAppNavigationAvailable) {
       router.push({
@@ -294,7 +349,7 @@ export default function RideStatus() {
         params: {
           latitude: String(target.latitude),
           longitude: String(target.longitude),
-          label: shortPlace(toPickup ? ride.origin_address : ride.destination_address),
+          label: targetName,
           stop: toPickup ? "pickup" : "dropoff",
         },
       });
@@ -310,10 +365,7 @@ export default function RideStatus() {
           /* That app isn't installed; try the next link. */
         }
       }
-      Alert.alert(
-        "Couldn't open navigation",
-        `Search for ${shortPlace(toPickup ? ride.origin_address : ride.destination_address)} in your maps app.`,
-      );
+      Alert.alert("Couldn't open navigation", `Search for ${targetName} in your maps app.`);
     };
     const { apple, waze } = links;
     if (!apple || !waze) return void tryOpen([...links.google, links.fallback]);
@@ -325,8 +377,9 @@ export default function RideStatus() {
     ]);
   };
 
+  // Return to the screen already underneath instead of stacking a second copy of it.
   const leave = () =>
-    router.replace(mode === "driver" ? "/(root)/driver-dashboard" : "/(root)/(tabs)/home");
+    router.dismissTo(mode === "driver" ? "/(root)/driver-dashboard" : "/(root)/(tabs)/home");
 
   if (loading && !ride)
     return (
@@ -347,7 +400,17 @@ export default function RideStatus() {
     );
 
   const headline = mode === "driver" ? driverHeadline(status) : riderHeadline(status);
+  if (status === "scheduled" && ride.scheduled_for)
+    headline.body = `Pickup ${describeWhen(new Date(ride.scheduled_for))}. ${headline.body}`;
   const step = tripStep(status);
+  const stops = cleanStops(ride.stops);
+  const target = nextTarget(stops, Number(ride.current_stop) || 0, {
+    address: ride.destination_address,
+    latitude: Number(ride.destination_latitude),
+    longitude: Number(ride.destination_longitude),
+  });
+  // On the trip, a stop that isn't done yet comes before completing.
+  const pendingStop = status === "in_progress" ? target.stopNumber : null;
   const fare = formatMoney(Number(ride.fare_price), ride.currency_code);
   const ended = status === "cancelled" || status === "expired";
   const driverAction = mode === "driver" ? driverNextAction(status) : null;
@@ -380,7 +443,7 @@ export default function RideStatus() {
       ? mode === "rider"
         ? `Arriving in ${formatLeg(leg)}`
         : `${formatLeg(leg)} to pickup`
-      : `${formatLeg(leg)} to drop-off`
+      : `${formatLeg(leg)} to ${pendingStop ? `stop ${pendingStop}` : "drop-off"}`
     : "";
   const canNavigate = mode === "driver" && (status === "accepted" || status === "in_progress");
   const etaMinutes = showLeg ? Math.max(1, Math.round(leg.seconds / 60)) : null;
@@ -440,6 +503,11 @@ export default function RideStatus() {
         ) : null}
       </View>
       {step >= 0 && !driverDone ? <Progress step={step} palette={palette} /> : null}
+      {pendingStop ? (
+        <Text style={[styles.body, { color: palette.text, marginTop: 8 }]}>
+          Next: stop {pendingStop} of {stops.length}, {shortPlace(target.address)}
+        </Text>
+      ) : null}
       {driverAction || canNavigate ? (
         <View style={styles.headerActions}>
           {canNavigate ? (
@@ -452,7 +520,15 @@ export default function RideStatus() {
               style={{ flex: 1 }}
             />
           ) : null}
-          {driverAction ? (
+          {pendingStop && mode === "driver" ? (
+            <Button
+              label={`Done at stop ${pendingStop}`}
+              size="lg"
+              loading={busy}
+              onPress={() => void finishStop(pendingStop)}
+              style={{ flex: canNavigate ? 1.4 : 1 }}
+            />
+          ) : driverAction ? (
             <Button
               label={driverAction.label}
               size="lg"
@@ -485,7 +561,7 @@ export default function RideStatus() {
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: palette.canvas }}>
       <TripMap
         pickup={pickup}
-        dropoff={dropoff}
+        dropoff={pendingStop ? target.point : dropoff}
         driver={driverPoint}
         driverHeading={
           mode === "driver" ? (myFix?.heading ?? null) : Number(ride.driver?.heading ?? NaN)
@@ -511,6 +587,21 @@ export default function RideStatus() {
           <ArrowLeft size={20} color={palette.text} />
         </Pressable>
       </View>
+
+      {mode === "rider" ? (
+        <View style={[styles.checkInWrap, { top: insets.top + 64 }]} pointerEvents="box-none">
+          <SafetyCheckIn
+            rideId={ride.ride_id}
+            active={status === "in_progress"}
+            driverPoint={serverDriver}
+            destination={dropoff}
+            startedAt={ride.started_at}
+            expectedMinutes={Number(ride.ride_time) || null}
+            trip={tripFacts}
+            getToken={getToken}
+          />
+        </View>
+      ) : null}
 
       <MapSheet
         header={header}
@@ -539,6 +630,27 @@ export default function RideStatus() {
               palette={palette}
             />
           ) : null}
+          {mode === "rider" && status === "completed" && ride.driver ? (
+            <RateDriver
+              rideId={ride.ride_id}
+              driverName={ride.driver.first_name || "your driver"}
+              getToken={getToken}
+              palette={palette}
+            />
+          ) : null}
+          {mode === "rider" && status === "completed" ? (
+            <View style={styles.extras}>
+              <FareExplainer rideId={ride.ride_id} getToken={getToken} palette={palette} />
+              {ride.driver ? (
+                <LostItemHelper
+                  rideId={ride.ride_id}
+                  driverName={ride.driver.first_name || "your driver"}
+                  getToken={getToken}
+                  palette={palette}
+                />
+              ) : null}
+            </View>
+          ) : null}
           {mode === "driver" && !driverDone ? (
             <RiderCard
               name={ride.rider_first_name || "Rider"}
@@ -553,6 +665,8 @@ export default function RideStatus() {
             <RouteLines
               from={ride.origin_address}
               to={ride.destination_address}
+              stops={stops}
+              done={Number(ride.current_stop) || 0}
               palette={palette}
             />
             <View style={[styles.fareRow, { borderTopColor: palette.border }]}>
@@ -596,12 +710,27 @@ export default function RideStatus() {
                 onPress={confirmRelease}
               />
             ) : null}
-            {mode === "rider" && ["searching", "accepted", "driver_arriving"].includes(status) ? (
+            {mode === "rider" &&
+            ["scheduled", "searching", "accepted", "driver_arriving"].includes(status) ? (
               <Button
-                label={status === "searching" ? "Cancel request" : "Cancel ride"}
+                label={
+                  status === "scheduled"
+                    ? "Cancel this booking"
+                    : status === "searching"
+                      ? "Cancel request"
+                      : "Cancel ride"
+                }
                 variant="dangerSoft"
                 disabled={busy}
                 onPress={confirmCancel}
+              />
+            ) : null}
+            {mode === "rider" && ride.schedule_id && status === "scheduled" ? (
+              <Button
+                label="Stop repeating"
+                variant="ghost"
+                disabled={busy}
+                onPress={confirmStopRepeat}
               />
             ) : null}
             {mode === "rider" && (ended || status === "completed") ? (
@@ -622,7 +751,7 @@ export default function RideStatus() {
             ) : null}
           </View>
 
-          {status !== "searching" ? (
+          {status !== "searching" && status !== "scheduled" ? (
             <ReportProblem rideId={ride.ride_id} role={mode} getToken={getToken} />
           ) : null}
 
@@ -695,11 +824,16 @@ function Searching({ palette }: { palette: Palette }) {
             },
           ]}
         />
-        <View style={[styles.pulseCore, { backgroundColor: palette.brand }]} />
+        <RideyBuddy width={40} />
       </View>
-      <Text style={[styles.searchingText, { color: palette.text }]}>
-        Sending your request to drivers nearby…
-      </Text>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.searchingTitle, { color: palette.text }]}>
+          Looking for a driver near you
+        </Text>
+        <Text style={[styles.searchingText, { color: palette.muted }]}>
+          Hang tight. You'll see your driver here as soon as they accept.
+        </Text>
+      </View>
     </View>
   );
 }
@@ -923,7 +1057,19 @@ function PayButton({
   );
 }
 
-function RouteLines({ from, to, palette }: { from: string; to: string; palette: Palette }) {
+function RouteLines({
+  from,
+  to,
+  stops = [],
+  done = 0,
+  palette,
+}: {
+  from: string;
+  to: string;
+  stops?: Stop[];
+  done?: number;
+  palette: Palette;
+}) {
   return (
     <View style={styles.route}>
       <View style={styles.rail}>
@@ -938,6 +1084,20 @@ function RouteLines({ from, to, palette }: { from: string; to: string; palette: 
             {shortPlace(from)}
           </Text>
         </View>
+        {stops.map((stop, index) => (
+          <View key={`${stop.address}-${index}`}>
+            <Text style={[styles.routeLabel, { color: palette.faint }]}>
+              STOP {index + 1}
+              {index < done ? " · DONE" : ""}
+            </Text>
+            <Text
+              style={[styles.routeValue, { color: index < done ? palette.muted : palette.text }]}
+              numberOfLines={2}
+            >
+              {shortPlace(stop.address)}
+            </Text>
+          </View>
+        ))}
         <View>
           <Text style={[styles.routeLabel, { color: palette.faint }]}>DROP-OFF</Text>
           <Text style={[styles.routeValue, { color: palette.text }]} numberOfLines={2}>
@@ -993,6 +1153,14 @@ const styles = StyleSheet.create({
   center: { alignItems: "center", flex: 1, justifyContent: "center" },
   emptyTitle: { fontFamily: FONT.bold, fontSize: 16, textAlign: "center" },
   top: { left: 16, position: "absolute" },
+  checkInWrap: { left: 12, position: "absolute", right: 12 },
+  extras: {
+    alignItems: "center",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 18,
+    justifyContent: "center",
+  },
   round: {
     alignItems: "center",
     borderRadius: 23,
@@ -1039,10 +1207,10 @@ const styles = StyleSheet.create({
     marginTop: 16,
     padding: 14,
   },
-  pulseWrap: { alignItems: "center", height: 28, justifyContent: "center", width: 28 },
-  pulseRing: { borderRadius: 14, borderWidth: 2, height: 28, position: "absolute", width: 28 },
-  pulseCore: { borderRadius: 6, height: 12, width: 12 },
-  searchingText: { flex: 1, fontFamily: FONT.semibold, fontSize: 14 },
+  pulseWrap: { alignItems: "center", height: 56, justifyContent: "center", width: 56 },
+  pulseRing: { borderRadius: 28, borderWidth: 2, height: 56, position: "absolute", width: 56 },
+  searchingTitle: { fontFamily: FONT.extrabold, fontSize: 15 },
+  searchingText: { fontFamily: FONT.medium, fontSize: 13, lineHeight: 18, marginTop: 2 },
   person: {
     alignItems: "center",
     borderRadius: 20,

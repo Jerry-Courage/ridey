@@ -11,7 +11,7 @@ export const tamaguiConfig = createTamagui({
       ...baseColors,
       rideyYellow: "#F2D34F",
       rideyInk: "#171819",
-      rideyPaper: "#F5F5F2",
+      rideyPaper: "#F1F3F6",
       rideyGlass: "rgba(255, 255, 255, 0.72)",
     },
   },
@@ -19,7 +19,7 @@ export const tamaguiConfig = createTamagui({
     ...defaultConfig.themes,
     light: {
       ...defaultConfig.themes.light,
-      background: "#F5F5F2",
+      background: "#F1F3F6",
       color: "#171819",
       borderColor: "rgba(23, 24, 25, 0.10)",
       accentColor: "#F2D34F",

@@ -1,8 +1,8 @@
-import { RideyIcon as Ionicons } from "@/components/RideyIcon";
 import { useColorScheme } from "nativewind";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Image, Keyboard, Pressable, Text, TextInput, View } from "react-native";
 
+import { RideyIcon as Ionicons } from "@/components/RideyIcon";
 import { icons } from "@/constants";
 import { RIDEY_COLORS, rideyTheme } from "@/constants/theme";
 
@@ -130,7 +130,7 @@ export default function LocationSearchInput({
               source={icon ?? icons.search}
               className="h-[18px] w-[18px]"
               resizeMode="contain"
-              tintColor="#171819"
+              tintColor="#FFFFFF"
             />
           </View>
           <Text className="flex-1 text-[14px] font-JakartaBold" style={{ color: theme.text }}>
@@ -153,7 +153,7 @@ export default function LocationSearchInput({
         onPress={onUnavailablePress}
         className={`min-h-[78px] flex-row items-center px-4 py-3 ${containerStyle ?? ""}`}
       >
-        <View className="mr-4 h-[46px] w-[46px] items-center justify-center rounded-[16px] bg-[#32A875]">
+        <View className="mr-4 h-[46px] w-[46px] items-center justify-center rounded-[16px] bg-[#2B6CF0]">
           <Image
             source={icon ?? icons.search}
             className="h-5 w-5"
@@ -173,10 +173,7 @@ export default function LocationSearchInput({
           className="ml-2 rounded-full px-3 py-2"
           style={{ backgroundColor: RIDEY_COLORS.accent }}
         >
-          <Text
-            className="text-[10px] font-JakartaExtraBold"
-            style={{ color: RIDEY_COLORS.background }}
-          >
+          <Text className="text-[10px] font-JakartaExtraBold" style={{ color: "#FFFFFF" }}>
             PLAN
           </Text>
         </View>
@@ -197,11 +194,11 @@ export default function LocationSearchInput({
         <View
           className={
             compact
-              ? "mr-3 h-10 w-10 items-center justify-center rounded-full bg-[#32A875]"
+              ? "mr-3 h-10 w-10 items-center justify-center rounded-full bg-[#2B6CF0]"
               : "mr-3 h-10 w-10 items-center justify-center rounded-[14px]"
           }
           style={
-            !compact ? { backgroundColor: dark ? "rgba(50,168,117,0.18)" : "#E1F0E7" } : undefined
+            !compact ? { backgroundColor: dark ? "rgba(43,108,240,0.18)" : "#D8E2F9" } : undefined
           }
         >
           <Image
@@ -217,7 +214,7 @@ export default function LocationSearchInput({
           value={query}
           onChangeText={setQuery}
           placeholder={placeholderText}
-          placeholderTextColor={dark ? "#A7A9AA" : "#606962"}
+          placeholderTextColor={dark ? "#A7A9AA" : "#5C626D"}
           autoCapitalize="words"
           autoCorrect={false}
           autoFocus={autoFocus}
@@ -249,8 +246,8 @@ export default function LocationSearchInput({
         <View
           className="mt-1 overflow-hidden rounded-[16px] border"
           style={{
-            backgroundColor: dark ? "#1A1D1B" : "#FFFFFF",
-            borderColor: dark ? "rgba(255,255,255,0.10)" : "#ECECE8",
+            backgroundColor: dark ? "#191B1E" : "#FFFFFF",
+            borderColor: dark ? "rgba(255,255,255,0.10)" : "#E7E9ED",
             elevation: 4,
           }}
         >
@@ -265,19 +262,19 @@ export default function LocationSearchInput({
                 className="flex-row items-center px-3.5 py-3"
                 style={{
                   borderBottomWidth: index === results.length - 1 ? 0 : 1,
-                  borderBottomColor: dark ? "rgba(255,255,255,0.08)" : "#F0F0ED",
+                  borderBottomColor: dark ? "rgba(255,255,255,0.08)" : "#ECEEF1",
                 }}
               >
                 <View
                   className="mr-3 h-8 w-8 items-center justify-center rounded-full"
-                  style={{ backgroundColor: dark ? "rgba(50,168,117,0.14)" : "#E5F3EA" }}
+                  style={{ backgroundColor: dark ? "rgba(43,108,240,0.14)" : "#DDE6FB" }}
                 >
                   <Ionicons
                     name={
                       result.result_type === "amenity" ? "business-outline" : "location-outline"
                     }
                     size={15}
-                    color={dark ? RIDEY_COLORS.accent : "#1D7653"}
+                    color={dark ? RIDEY_COLORS.accent : "#1D56D6"}
                   />
                 </View>
                 <View className="flex-1">

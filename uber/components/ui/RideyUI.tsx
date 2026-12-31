@@ -45,22 +45,22 @@ export function useAdminPalette() {
   return {
     dark,
     canvas: theme.background,
-    card: dark ? "#111613" : "#FFFFFF",
-    raised: dark ? "#171D19" : "#F4F6F3",
-    border: dark ? "rgba(255,255,255,0.08)" : "#E2E7E2",
-    strongBorder: dark ? "rgba(255,255,255,0.16)" : "#CBD3CC",
+    card: dark ? "#0F1420" : "#FFFFFF",
+    raised: dark ? "#151C2A" : "#F2F4F7",
+    border: dark ? "rgba(255,255,255,0.08)" : "#E1E3E8",
+    strongBorder: dark ? "rgba(255,255,255,0.16)" : "#C9CDD5",
     text: theme.text,
     muted: theme.secondaryText,
-    faint: dark ? "#5E6862" : "#8C958F",
+    faint: dark ? "#5B606B" : "#888E99",
     brand: RIDEY_COLORS.accent,
     brandText: theme.accent,
-    onBrand: "#07120C",
+    onBrand: "#FFFFFF",
     tone: {
-      brand: { fg: theme.accent, bg: dark ? "rgba(50,168,117,0.14)" : "#E2F2E9" },
+      brand: { fg: theme.accent, bg: dark ? "rgba(43,108,240,0.14)" : "#E3ECFF" },
       success: { fg: dark ? "#35D59A" : "#12804F", bg: dark ? "rgba(53,213,154,0.13)" : "#DDF4E8" },
       warning: { fg: dark ? "#FFB547" : "#9A5B00", bg: dark ? "rgba(255,181,71,0.13)" : "#FDF0D9" },
       danger: { fg: dark ? "#FF6B6B" : "#C2302A", bg: dark ? "rgba(255,92,92,0.13)" : "#FCE6E4" },
-      neutral: { fg: theme.secondaryText, bg: dark ? "rgba(255,255,255,0.07)" : "#EDF0ED" },
+      neutral: { fg: theme.secondaryText, bg: dark ? "rgba(255,255,255,0.07)" : "#ECEEF1" },
     } satisfies Record<Tone, { fg: string; bg: string }>,
   };
 }
@@ -549,7 +549,7 @@ export function Toast({
       style={[
         styles.toast,
         {
-          backgroundColor: palette.dark ? "#1E2521" : "#151914",
+          backgroundColor: palette.dark ? "#1C2027" : "#0E1628",
           bottom: offset,
           opacity,
           transform: [
@@ -604,7 +604,7 @@ const styles = StyleSheet.create({
   sectionTitle: { fontFamily: FONT.extrabold, fontSize: 17, letterSpacing: -0.3 },
   sectionSubtitle: { fontFamily: FONT.medium, fontSize: 13, lineHeight: 18, marginTop: 3 },
   card: { borderRadius: 20, borderWidth: 1, padding: 16 },
-  backdrop: { backgroundColor: "rgba(4,7,5,0.55)" },
+  backdrop: { backgroundColor: "rgba(8,11,17,0.55)" },
   sheet: {
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
@@ -658,7 +658,7 @@ const styles = StyleSheet.create({
   },
   toastBar: { borderRadius: 2, height: 18, width: 3 },
   toastText: {
-    color: "#F5F7F5",
+    color: "#F4F7FC",
     flex: 1,
     fontFamily: FONT.semibold,
     fontSize: 13.5,

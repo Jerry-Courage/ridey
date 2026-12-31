@@ -1250,7 +1250,7 @@ function VehicleCard({ application }: { application: DriverApplication }) {
       <View
         style={[
           styles.bigPlate,
-          { backgroundColor: palette.dark ? "#F5F7F5" : "#FFFFFF", borderColor: "#151914" },
+          { backgroundColor: palette.dark ? "#F4F7FC" : "#FFFFFF", borderColor: "#0E1628" },
         ]}
       >
         <Text style={styles.bigPlateText} selectable>
@@ -1429,7 +1429,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 22,
     paddingVertical: 9,
   },
-  bigPlateText: { color: "#151914", fontFamily: FONT.extrabold, fontSize: 22, letterSpacing: 2.5 },
+  bigPlateText: { color: "#0E1628", fontFamily: FONT.extrabold, fontSize: 22, letterSpacing: 2.5 },
   vehicleStats: { flexDirection: "row", gap: 8 },
   vehicleStat: { borderRadius: 14, flex: 1, paddingHorizontal: 12, paddingVertical: 10 },
   vehicleStatLabel: { fontFamily: FONT.medium, fontSize: 12 },

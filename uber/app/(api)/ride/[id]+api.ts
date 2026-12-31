@@ -1,6 +1,7 @@
 import { authenticatedClerkUserId, unauthorizedResponse } from "@/lib/server/auth";
 import { describeError, getSql } from "@/lib/server/db";
 import { expireStaleSearches } from "@/lib/server/ride-lifecycle";
+import { runScheduler } from "@/lib/server/scheduler";
 
 export async function GET(request: Request, { id }: { id: string }) {
   const clerkId = await authenticatedClerkUserId(request);
@@ -10,6 +11,7 @@ export async function GET(request: Request, { id }: { id: string }) {
     return Response.json({ error: "Invalid ride id." }, { status: 400 });
   try {
     const sql = getSql();
+    await runScheduler(sql);
     await expireStaleSearches(sql, clerkId);
     const rides = await sql`
       SELECT r.ride_id, r.origin_address, r.destination_address,
@@ -17,7 +19,8 @@ export async function GET(request: Request, { id }: { id: string }) {
         r.ride_time, r.fare_price, r.currency_code, r.route_distance_m, r.status,
         r.settlement_method, r.settlement_status, r.requested_at, r.accepted_at,
         r.arrived_at, r.started_at, r.completed_at, r.cancelled_at, r.cancellation_reason,
-        r.created_at, r.user_id, r.ride_preferences,
+        r.created_at, r.user_id, r.ride_preferences, r.stops, r.current_stop, r.scheduled_for,
+        r.schedule_id,
         SPLIT_PART(COALESCE(ru.name, ''), ' ', 1) AS rider_first_name,
         CASE WHEN d.id IS NULL THEN NULL ELSE jsonb_build_object(
           'id', d.id, 'first_name', d.first_name, 'last_name', d.last_name,

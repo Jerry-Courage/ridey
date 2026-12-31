@@ -4,6 +4,7 @@ import { authenticatedClerkUserId, unauthorizedResponse } from "@/lib/server/aut
 import { describeError, getSql } from "@/lib/server/db";
 import { rideForParticipant } from "@/lib/server/ride-access";
 import { answerTripQuestion } from "@/lib/server/trip-help";
+import { cleanStops, nextTarget } from "@/lib/stops";
 
 /** Answers a rider's or driver's question about their trip from its live data. */
 export async function POST(request: Request) {
@@ -21,12 +22,15 @@ export async function POST(request: Request) {
       ride.driver_latitude != null
         ? { latitude: Number(ride.driver_latitude), longitude: Number(ride.driver_longitude) }
         : null;
+    // During the trip the car heads to the next stop, then the drop-off.
+    const target = nextTarget(cleanStops(ride.stops), Number(ride.current_stop), {
+      address: String(ride.destination_address),
+      latitude: Number(ride.destination_latitude),
+      longitude: Number(ride.destination_longitude),
+    });
     const heading =
       ride.status === "in_progress"
-        ? {
-            latitude: Number(ride.destination_latitude),
-            longitude: Number(ride.destination_longitude),
-          }
+        ? target.point
         : { latitude: Number(ride.origin_latitude), longitude: Number(ride.origin_longitude) };
     const eta = Number(body.etaMinutes);
     const answer = await answerTripQuestion(question, {
@@ -34,6 +38,7 @@ export async function POST(request: Request) {
       status: String(ride.status),
       pickup: shortPlace(String(ride.origin_address)),
       dropoff: shortPlace(String(ride.destination_address)),
+      nextStop: target.stopNumber ? shortPlace(target.address) : null,
       driverName: ride.driver_first_name ?? null,
       vehicle:
         [ride.vehicle_color, ride.vehicle_make, ride.vehicle_model].filter(Boolean).join(" ") ||

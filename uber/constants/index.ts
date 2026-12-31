@@ -74,21 +74,21 @@ export const icons = {
 export const onboarding = [
   {
     id: 1,
-    title: "The perfect ride is just a tap away.",
+    title: "Get around town in a few taps.",
     description:
-      "Keep the familiar Uber booking flow, with a helpful ride copilot when you want one.",
+      "Book a car, bike or keke, see your fare before you go, and follow your driver live on the map.",
   },
   {
     id: 2,
-    title: "A ride that feels like you",
+    title: "A ride that feels like yours.",
     description:
-      "Set quiet, temperature, luggage and pet preferences before you compare driver estimates.",
+      "Tell your driver what you like: a cool car, a quiet trip, room for bags or a pet on board.",
   },
   {
     id: 3,
-    title: "Your ride, your way.",
+    title: "Just say where you're headed.",
     description:
-      "Describe the trip in plain language. The copilot suggests a plan for you to review before booking.",
+      "Tell Ride Copilot your plans in your own words. It suggests the best ride, and you check it before booking.",
   },
 ];
 

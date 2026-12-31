@@ -7,7 +7,7 @@ import {
   ChevronRight,
   Clock3,
   FileText,
-  MoreHorizontal,
+  Star,
   Navigation,
   Navigation2,
   Power,
@@ -20,7 +20,6 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Animated,
   AppState,
   Easing,
@@ -34,9 +33,12 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { DriverAccountSheet } from "@/components/driver/DriverAccountSheet";
 import DriverMap, { type MapHotspot, type MapRequest } from "@/components/DriverMap";
+import { GradientFill } from "@/components/ui/GradientFill";
 import { Button, FONT, usePalette, type Palette } from "@/components/ui/RideyUI";
 import VoiceButton, { say, type VoiceAction, type VoiceResult } from "@/components/VoiceButton";
+import { RIDEY_BRAND } from "@/constants/theme";
 import { formatMoney, shortPlace, type VehicleType } from "@/lib/copilot";
 import { authenticatedFetchAPI } from "@/lib/fetch";
 import {
@@ -64,6 +66,16 @@ type DriverRequest = {
   requested_at?: string;
   rider_first_name?: string | null;
   ride_preferences?: RidePreferencesData;
+  stops?: { address: string }[] | null;
+  scheduled_for?: string | null;
+};
+type LostItem = {
+  id: number;
+  ride_id: number;
+  item: string;
+  message: string;
+  rider_first_name?: string | null;
+  destination_address: string;
 };
 type ActiveRide = {
   ride_id: number;
@@ -99,6 +111,15 @@ const VEHICLE_ICON: Record<VehicleType, LucideIcon> = {
   bike: Bike,
   keke: Navigation,
 };
+const VEHICLE_NAME: Record<VehicleType, string> = {
+  car: "Car driver",
+  bike: "Bike rider",
+  keke: "Keke driver",
+};
+
+const greetingFor = (hour: number) =>
+  hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+
 /** Resend the last position this often so a parked driver stays matchable (server cut-off is 90 s). */
 const HEARTBEAT_MS = 30_000;
 
@@ -241,6 +262,22 @@ export default function DriverDashboard() {
     }
   }, [getToken, publishLocation]);
 
+  // Riders' lost-item notes waiting for this driver's answer.
+  const [lostItems, setLostItems] = useState<LostItem[]>([]);
+  const loadLostItems = useCallback(async () => {
+    const result = await authenticatedFetchAPI("/(api)/driver/lost-items", getToken, {
+      method: "GET",
+    }).catch(() => null);
+    if (Array.isArray(result?.data)) setLostItems(result.data);
+  }, [getToken]);
+  const answerLostItem = (id: number, found: boolean) => {
+    setLostItems((items) => items.filter((item) => item.id !== id));
+    authenticatedFetchAPI("/(api)/driver/lost-items", getToken, {
+      method: "POST",
+      body: JSON.stringify({ id, found }),
+    }).catch(() => void loadLostItems());
+  };
+
   const loadCoach = useCallback(async () => {
     const result = await authenticatedFetchAPI("/(api)/driver/insights", getToken, {
       method: "GET",
@@ -252,6 +289,7 @@ export default function DriverDashboard() {
     try {
       const serverOnline = await loadOverview();
       void loadCoach();
+      void loadLostItems();
       if (serverOnline) await loadRequests();
       setError("");
     } catch (caught) {
@@ -260,12 +298,19 @@ export default function DriverDashboard() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [loadCoach, loadOverview, loadRequests]);
+  }, [loadCoach, loadLostItems, loadOverview, loadRequests]);
 
+  // Star average for the header; refreshed whenever the dashboard comes back into view.
+  const [rating, setRating] = useState<{ average: number | null; count: number } | null>(null);
   useFocusEffect(
     useCallback(() => {
       void refresh();
-    }, [refresh]),
+      authenticatedFetchAPI("/(api)/driver/profile", getToken, { method: "GET" })
+        .then((result) => setRating(result.data?.ratings ?? null))
+        .catch(() => {
+          /* The header simply hides the rating. */
+        });
+    }, [getToken, refresh]),
   );
 
   useEffect(() => {
@@ -445,25 +490,16 @@ export default function DriverDashboard() {
     else if (result.action === "go_offline" && online) void toggleOnline();
   };
 
-  const openMenu = () =>
-    Alert.alert("Driver account", undefined, [
-      { text: "Application & documents", onPress: () => router.push("/(root)/driver-application") },
-      {
-        text: "Sign out",
-        style: "destructive",
-        onPress: () =>
-          void (async () => {
-            if (online)
-              await authenticatedFetchAPI("/(api)/driver/availability", getToken, {
-                method: "PATCH",
-                body: JSON.stringify({ online: false }),
-              }).catch(() => undefined);
-            await signOut();
-            router.replace("/(auth)/sign-in");
-          })(),
-      },
-      { text: "Close", style: "cancel" },
-    ]);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const signOutDriver = async () => {
+    if (online)
+      await authenticatedFetchAPI("/(api)/driver/availability", getToken, {
+        method: "PATCH",
+        body: JSON.stringify({ online: false }),
+      }).catch(() => undefined);
+    await signOut();
+    router.replace("/(auth)/sign-in");
+  };
 
   const approved = application?.status === "approved";
   const firstName = user?.firstName?.trim() || "Driver";
@@ -489,35 +525,45 @@ export default function DriverDashboard() {
         }
       >
         {/* Header */}
-        <View style={styles.header}>
-          <View style={[styles.avatar, { backgroundColor: palette.tone.brand.bg }]}>
+        <View style={styles.topBar}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open your account menu"
+            onPress={() => setMenuOpen(true)}
+            style={({ pressed }) => [
+              styles.avatar,
+              { backgroundColor: palette.tone.brand.bg, opacity: pressed ? 0.75 : 1 },
+            ]}
+          >
             <Text style={[styles.avatarText, { color: palette.brandText }]}>
               {firstName[0].toUpperCase()}
             </Text>
-          </View>
+          </Pressable>
           <View style={{ flex: 1 }}>
-            <Text style={[styles.hello, { color: palette.muted }]}>Hi {firstName}</Text>
-            <View style={styles.vehicleRow}>
-              <VehicleIcon size={14} color={palette.text} strokeWidth={2.3} />
-              <Text style={[styles.headerTitle, { color: palette.text }]}>
-                Ridey {vehicle === "car" ? "Driver" : vehicle === "bike" ? "Rider" : "Keke"}
-              </Text>
-            </View>
+            <Text style={[styles.hello, { color: palette.muted }]}>
+              {greetingFor(new Date().getHours())}
+            </Text>
+            <Text style={[styles.headerTitle, { color: palette.text }]} numberOfLines={1}>
+              {firstName}
+            </Text>
           </View>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Account options"
-            onPress={openMenu}
+            accessibilityLabel="See your ratings"
+            onPress={() => router.push("/(root)/driver-profile")}
             style={({ pressed }) => [
-              styles.iconButton,
+              styles.ratingPill,
               {
                 backgroundColor: palette.card,
                 borderColor: palette.border,
-                opacity: pressed ? 0.7 : 1,
+                opacity: pressed ? 0.75 : 1,
               },
             ]}
           >
-            <MoreHorizontal size={20} color={palette.text} />
+            <Star size={14} color={RIDEY_BRAND.sun} fill={RIDEY_BRAND.sun} />
+            <Text style={[styles.ratingPillText, { color: palette.text }]}>
+              {rating?.average != null ? rating.average.toFixed(2) : "New"}
+            </Text>
           </Pressable>
         </View>
 
@@ -584,6 +630,7 @@ export default function DriverDashboard() {
                 busy={toggling}
                 requests={requests.length}
                 palette={palette}
+                vehicleIcon={VehicleIcon}
                 onToggle={() => void toggleOnline()}
               />
             )}
@@ -613,20 +660,37 @@ export default function DriverDashboard() {
               </View>
             ) : null}
 
-            <View style={styles.stats}>
-              <StatTile
-                label="Today"
-                value={formatMoney(stats?.earnings ?? 0, stats?.currency_code ?? "GHS")}
-                palette={palette}
-              />
-              <StatTile label="Trips" value={String(stats?.trips ?? 0)} palette={palette} />
-              <StatTile
-                label="To collect"
-                value={String(stats?.unsettled ?? 0)}
-                palette={palette}
-                warn={(stats?.unsettled ?? 0) > 0}
-              />
-            </View>
+            <EarningsCard stats={stats} palette={palette} />
+
+            {lostItems.map((lost) => (
+              <View
+                key={lost.id}
+                style={[styles.lostCard, { backgroundColor: palette.tone.warning.bg }]}
+              >
+                <Text style={[styles.lostTitle, { color: palette.text }]}>
+                  {lost.rider_first_name || "A rider"} may have left something: {lost.item}
+                </Text>
+                <Text style={[styles.lostBody, { color: palette.text }]}>“{lost.message}”</Text>
+                <Text style={[styles.lostBody, { color: palette.muted }]}>
+                  Trip to {shortPlace(lost.destination_address)}. Check your vehicle, then answer.
+                </Text>
+                <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
+                  <Button
+                    label="Found it"
+                    size="sm"
+                    onPress={() => answerLostItem(lost.id, true)}
+                    style={{ flex: 1 }}
+                  />
+                  <Button
+                    label="Not in my car"
+                    size="sm"
+                    variant="secondary"
+                    onPress={() => answerLostItem(lost.id, false)}
+                    style={{ flex: 1 }}
+                  />
+                </View>
+              </View>
+            ))}
 
             {coach && !activeRide ? <CoachCard coach={coach} palette={palette} /> : null}
 
@@ -767,6 +831,14 @@ export default function DriverDashboard() {
           </View>
         ) : null}
       </ScrollView>
+      <DriverAccountSheet
+        visible={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        name={[user?.firstName, user?.lastName].filter(Boolean).join(" ") || firstName}
+        vehicleLabel={`${VEHICLE_NAME[vehicle] ?? "Driver"}`}
+        rating={rating}
+        onSignOut={() => void signOutDriver()}
+      />
     </SafeAreaView>
   );
 }
@@ -778,12 +850,14 @@ function OnlineCard({
   busy,
   requests,
   palette,
+  vehicleIcon: VehicleIcon,
   onToggle,
 }: {
   online: boolean;
   busy: boolean;
   requests: number;
   palette: Palette;
+  vehicleIcon: LucideIcon;
   onToggle: () => void;
 }) {
   const pulse = useRef(new Animated.Value(0)).current;
@@ -800,70 +874,122 @@ function OnlineCard({
     loop.start();
     return () => loop.stop();
   }, [online, pulse]);
+
+  if (!online)
+    return (
+      <Pressable
+        accessibilityRole="switch"
+        accessibilityLabel="Go online"
+        accessibilityState={{ checked: false, busy }}
+        disabled={busy}
+        onPress={onToggle}
+        style={({ pressed }) => [
+          styles.goOnline,
+          { opacity: busy ? 0.85 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] },
+        ]}
+      >
+        <GradientFill
+          id="driver-go-online"
+          from={RIDEY_BRAND.blueLight}
+          to={RIDEY_BRAND.blueDeep}
+        />
+        <View style={styles.goOnlineIcon}>
+          {busy ? (
+            <ActivityIndicator color={RIDEY_BRAND.blueDeep} />
+          ) : (
+            <Power size={22} color={RIDEY_BRAND.blueDeep} strokeWidth={2.6} />
+          )}
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.goOnlineTitle}>{busy ? "Going online…" : "Go online"}</Text>
+          <Text style={styles.goOnlineBody}>Start getting ride requests nearby</Text>
+        </View>
+        <VehicleIcon size={22} color="rgba(255,255,255,0.75)" strokeWidth={2.2} />
+      </Pressable>
+    );
+
   return (
     <View
       style={[
         styles.onlineCard,
-        {
-          backgroundColor: online ? palette.tone.brand.bg : palette.card,
-          borderColor: online ? palette.brand : palette.border,
-        },
+        { backgroundColor: palette.tone.success.bg, borderColor: palette.tone.success.fg },
       ]}
     >
-      <View style={styles.onlineTop}>
-        <View style={styles.dotWrap}>
-          {online ? (
-            <Animated.View
-              style={[
-                styles.dotRing,
-                {
-                  borderColor: palette.brand,
-                  opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.9, 0] }),
-                  transform: [
-                    { scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.6, 2] }) },
-                  ],
-                },
-              ]}
-            />
-          ) : null}
-          <View style={[styles.dot, { backgroundColor: online ? palette.brand : palette.faint }]} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.onlineTitle, { color: palette.text }]}>
-            {online ? "You're online" : "You're offline"}
-          </Text>
-          <Text style={[styles.onlineBody, { color: palette.muted }]}>
-            {online
-              ? requests
-                ? `${requests} ${requests === 1 ? "request" : "requests"} waiting`
-                : "Looking for riders near you"
-              : "Go online to start getting ride requests"}
-          </Text>
-        </View>
+      <View style={styles.dotWrap}>
+        <Animated.View
+          style={[
+            styles.dotRing,
+            {
+              borderColor: palette.tone.success.fg,
+              opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.9, 0] }),
+              transform: [
+                { scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.6, 2] }) },
+              ],
+            },
+          ]}
+        />
+        <View style={[styles.dot, { backgroundColor: palette.tone.success.fg }]} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.onlineTitle, { color: palette.text }]}>You're online</Text>
+        <Text style={[styles.onlineBody, { color: palette.muted }]} numberOfLines={1}>
+          {requests
+            ? `${requests} ${requests === 1 ? "request" : "requests"} waiting`
+            : "Looking for riders near you"}
+        </Text>
       </View>
       <Pressable
         accessibilityRole="switch"
-        accessibilityState={{ checked: online, busy }}
+        accessibilityLabel="Go offline"
+        accessibilityState={{ checked: true, busy }}
         disabled={busy}
         onPress={onToggle}
         style={({ pressed }) => [
-          styles.powerButton,
+          styles.offButton,
           {
-            backgroundColor: online ? palette.card : palette.brand,
-            borderColor: online ? palette.strongBorder : palette.brand,
-            opacity: pressed || busy ? 0.8 : 1,
+            backgroundColor: palette.card,
+            borderColor: palette.strongBorder,
+            opacity: pressed || busy ? 0.75 : 1,
           },
         ]}
       >
         {busy ? (
-          <ActivityIndicator color={online ? palette.text : palette.onBrand} />
+          <ActivityIndicator size="small" color={palette.text} />
         ) : (
-          <Power size={18} color={online ? palette.text : palette.onBrand} strokeWidth={2.5} />
+          <Power size={15} color={palette.text} strokeWidth={2.5} />
         )}
-        <Text style={[styles.powerText, { color: online ? palette.text : palette.onBrand }]}>
-          {online ? "Go offline" : "Go online"}
-        </Text>
+        <Text style={[styles.offText, { color: palette.text }]}>Go offline</Text>
       </Pressable>
+    </View>
+  );
+}
+
+function EarningsCard({ stats, palette }: { stats: Stats | null; palette: Palette }) {
+  const owed = stats?.unsettled ?? 0;
+  return (
+    <View style={[styles.earnings, { backgroundColor: palette.card, borderColor: palette.border }]}>
+      <View style={{ flex: 1.5 }}>
+        <Text style={[styles.statLabel, { color: palette.muted }]}>Today</Text>
+        <Text
+          style={[styles.earningsValue, { color: palette.text }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+        >
+          {formatMoney(stats?.earnings ?? 0, stats?.currency_code ?? "GHS")}
+        </Text>
+      </View>
+      <View style={[styles.statDivider, { backgroundColor: palette.border }]} />
+      <View style={styles.statSmall}>
+        <Text style={[styles.statLabel, { color: palette.muted }]}>Trips</Text>
+        <Text style={[styles.statValue, { color: palette.text }]}>{stats?.trips ?? 0}</Text>
+      </View>
+      <View style={[styles.statDivider, { backgroundColor: palette.border }]} />
+      <View style={styles.statSmall}>
+        <Text style={[styles.statLabel, { color: palette.muted }]}>To collect</Text>
+        <Text style={[styles.statValue, { color: owed ? palette.tone.warning.fg : palette.text }]}>
+          {owed}
+        </Text>
+      </View>
     </View>
   );
 }
@@ -963,6 +1089,11 @@ function RequestCard({
             <Text style={[styles.routeValue, { color: palette.text }]} numberOfLines={1}>
               {shortPlace(ride.origin_address)}
             </Text>
+            {ride.stops?.length ? (
+              <Text style={[styles.mapHint, { color: palette.muted, marginTop: 0 }]}>
+                + {ride.stops.length} {ride.stops.length === 1 ? "stop" : "stops"} on the way
+              </Text>
+            ) : null}
             <Text style={[styles.routeValue, { color: palette.text }]} numberOfLines={1}>
               {shortPlace(ride.destination_address)}
             </Text>
@@ -1024,31 +1155,6 @@ function CoachCard({ coach, palette }: { coach: Coach; palette: Palette }) {
           <Text style={[styles.coachTipText, { color: palette.text }]}>{tip}</Text>
         </View>
       ))}
-    </View>
-  );
-}
-
-function StatTile({
-  label,
-  value,
-  palette,
-  warn,
-}: {
-  label: string;
-  value: string;
-  palette: Palette;
-  warn?: boolean;
-}) {
-  return (
-    <View style={[styles.stat, { backgroundColor: palette.card, borderColor: palette.border }]}>
-      <Text style={[styles.statLabel, { color: palette.muted }]}>{label}</Text>
-      <Text
-        style={[styles.statValue, { color: warn ? palette.tone.warning.fg : palette.text }]}
-        numberOfLines={1}
-        adjustsFontSizeToFit
-      >
-        {value}
-      </Text>
     </View>
   );
 }
@@ -1127,6 +1233,100 @@ function Verification({
 }
 
 const styles = StyleSheet.create({
+  topBar: { alignItems: "center", flexDirection: "row", gap: 12, marginBottom: 16 },
+  avatar: {
+    alignItems: "center",
+    borderRadius: 23,
+    height: 46,
+    justifyContent: "center",
+    width: 46,
+  },
+  avatarText: { fontFamily: FONT.extrabold, fontSize: 19 },
+  hello: { fontFamily: FONT.semibold, fontSize: 13 },
+  headerTitle: { fontFamily: FONT.extrabold, fontSize: 23, letterSpacing: -0.6, marginTop: 1 },
+  ratingPill: {
+    alignItems: "center",
+    borderRadius: 999,
+    borderWidth: 1,
+    flexDirection: "row",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  ratingPillText: { fontFamily: FONT.extrabold, fontSize: 14 },
+  goOnline: {
+    alignItems: "center",
+    borderRadius: 24,
+    elevation: 4,
+    flexDirection: "row",
+    gap: 14,
+    minHeight: 78,
+    overflow: "hidden",
+    paddingHorizontal: 16,
+    shadowColor: RIDEY_BRAND.blueDeep,
+    shadowOffset: { height: 8, width: 0 },
+    shadowOpacity: 0.28,
+    shadowRadius: 16,
+  },
+  goOnlineIcon: {
+    alignItems: "center",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 24,
+    height: 48,
+    justifyContent: "center",
+    width: 48,
+  },
+  goOnlineTitle: {
+    color: "#FFFFFF",
+    fontFamily: FONT.extrabold,
+    fontSize: 19,
+    letterSpacing: -0.3,
+  },
+  goOnlineBody: {
+    color: "rgba(255,255,255,0.82)",
+    fontFamily: FONT.medium,
+    fontSize: 13,
+    marginTop: 1,
+  },
+  onlineCard: {
+    alignItems: "center",
+    borderRadius: 24,
+    borderWidth: 1,
+    flexDirection: "row",
+    gap: 14,
+    minHeight: 78,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  offButton: {
+    alignItems: "center",
+    borderRadius: 999,
+    borderWidth: 1,
+    flexDirection: "row",
+    gap: 6,
+    minHeight: 40,
+    paddingHorizontal: 14,
+  },
+  offText: { fontFamily: FONT.bold, fontSize: 13.5 },
+  earnings: {
+    alignItems: "center",
+    borderRadius: 22,
+    borderWidth: 1,
+    flexDirection: "row",
+    gap: 14,
+    marginTop: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
+  },
+  earningsValue: { fontFamily: FONT.extrabold, fontSize: 26, letterSpacing: -0.6, marginTop: 2 },
+  statDivider: { alignSelf: "stretch", width: StyleSheet.hairlineWidth * 2 },
+  statSmall: { alignItems: "flex-start", flex: 1 },
+  statLabel: { fontFamily: FONT.semibold, fontSize: 12 },
+  statValue: { fontFamily: FONT.extrabold, fontSize: 19, marginTop: 4 },
+
+  lostCard: { borderRadius: 20, marginTop: 14, padding: 14 },
+  lostTitle: { fontFamily: FONT.extrabold, fontSize: 15 },
+  lostBody: { fontFamily: FONT.medium, fontSize: 13.5, lineHeight: 19, marginTop: 6 },
   pay: { fontFamily: FONT.bold, fontSize: 13, marginTop: 10 },
   hotspotTip: { fontFamily: FONT.medium, fontSize: 13, lineHeight: 18, marginTop: 8 },
   sectionRight: { alignItems: "center", flexDirection: "row", gap: 12 },
@@ -1152,44 +1352,11 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   content: { paddingBottom: 40, paddingHorizontal: 20, paddingTop: 10 },
-  header: { alignItems: "center", flexDirection: "row", gap: 12, marginBottom: 22 },
-  avatar: {
-    alignItems: "center",
-    borderRadius: 23,
-    height: 46,
-    justifyContent: "center",
-    width: 46,
-  },
-  avatarText: { fontFamily: FONT.extrabold, fontSize: 18 },
-  hello: { fontFamily: FONT.medium, fontSize: 13.5 },
-  vehicleRow: { alignItems: "center", flexDirection: "row", gap: 6, marginTop: 1 },
-  headerTitle: { fontFamily: FONT.extrabold, fontSize: 18, letterSpacing: -0.3 },
-  iconButton: {
-    alignItems: "center",
-    borderRadius: 21,
-    borderWidth: 1,
-    height: 42,
-    justifyContent: "center",
-    width: 42,
-  },
-  onlineCard: { borderRadius: 26, borderWidth: 1.5, padding: 18 },
-  onlineTop: { alignItems: "center", flexDirection: "row", gap: 14 },
   dotWrap: { alignItems: "center", height: 24, justifyContent: "center", width: 24 },
   dotRing: { borderRadius: 12, borderWidth: 2, height: 24, position: "absolute", width: 24 },
   dot: { borderRadius: 7, height: 14, width: 14 },
-  onlineTitle: { fontFamily: FONT.extrabold, fontSize: 22, letterSpacing: -0.5 },
+  onlineTitle: { fontFamily: FONT.extrabold, fontSize: 18, letterSpacing: -0.3 },
   onlineBody: { fontFamily: FONT.medium, fontSize: 14, marginTop: 2 },
-  powerButton: {
-    alignItems: "center",
-    borderRadius: 18,
-    borderWidth: 1,
-    flexDirection: "row",
-    gap: 10,
-    justifyContent: "center",
-    marginTop: 18,
-    minHeight: 56,
-  },
-  powerText: { fontFamily: FONT.extrabold, fontSize: 16 },
   activeTrip: {
     alignItems: "center",
     borderRadius: 22,
@@ -1206,10 +1373,6 @@ const styles = StyleSheet.create({
   },
   activeLabel: { fontFamily: FONT.bold, fontSize: 12.5, opacity: 0.8 },
   activeTitle: { fontFamily: FONT.extrabold, fontSize: 16.5, marginTop: 2 },
-  stats: { flexDirection: "row", gap: 10, marginTop: 14 },
-  stat: { borderRadius: 18, borderWidth: 1, flex: 1, paddingHorizontal: 12, paddingVertical: 12 },
-  statLabel: { fontFamily: FONT.semibold, fontSize: 12 },
-  statValue: { fontFamily: FONT.extrabold, fontSize: 17, marginTop: 4 },
   banner: { borderRadius: 14, marginTop: 14, padding: 12 },
   bannerText: { fontFamily: FONT.medium, fontSize: 13.5, lineHeight: 19 },
   sectionRow: {

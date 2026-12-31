@@ -19,17 +19,17 @@ const DriverCard = ({ item, selected, setSelected, recommended = false }: Driver
       style={{
         backgroundColor: isSelected
           ? dark
-            ? "rgba(50,168,117,0.16)"
-            : "rgba(50,168,117,0.24)"
+            ? "rgba(43,108,240,0.16)"
+            : "rgba(43,108,240,0.24)"
           : dark
             ? "rgba(255,255,255,0.055)"
             : "rgba(255,255,255,0.60)",
         borderColor:
           recommended || isSelected
-            ? "rgba(50,168,117,0.78)"
+            ? "rgba(43,108,240,0.78)"
             : dark
               ? "rgba(255,255,255,0.14)"
-              : "rgba(55,58,45,0.10)",
+              : "rgba(42,48,61,0.10)",
         borderWidth: 1,
         borderRadius: 25,
         marginHorizontal: 0,
@@ -38,12 +38,12 @@ const DriverCard = ({ item, selected, setSelected, recommended = false }: Driver
     >
       <View
         className="h-[54px] w-[54px] items-center justify-center overflow-hidden rounded-full"
-        style={{ backgroundColor: dark ? "#242824" : "#F1F0EC" }}
+        style={{ backgroundColor: dark ? "#232529" : "#EBEDF2" }}
       >
         {item.profile_image_url ? (
           <Image source={{ uri: item.profile_image_url }} className="h-full w-full" />
         ) : (
-          <CircleUserRound size={23} color={dark ? "#C2C8C2" : "#73766F"} strokeWidth={1.9} />
+          <CircleUserRound size={23} color={dark ? "#C0C3CA" : "#696F7C"} strokeWidth={1.9} />
         )}
       </View>
 
@@ -58,7 +58,12 @@ const DriverCard = ({ item, selected, setSelected, recommended = false }: Driver
           </Text>
 
           <View className="flex flex-row items-center space-x-1 ml-2">
-            <Star size={14} color={dark ? RIDEY_COLORS.accent : "#1D7653"} fill={dark ? "rgba(50,168,117,0.32)" : "#CDE8D8"} strokeWidth={1.8} />
+            <Star
+              size={14}
+              color={dark ? RIDEY_COLORS.accent : "#1D56D6"}
+              fill={dark ? "rgba(43,108,240,0.32)" : "#BDCFF8"}
+              strokeWidth={1.8}
+            />
             <Text
               className="text-sm font-JakartaRegular"
               style={{ color: dark ? RIDEY_COLORS.text : "#171819" }}
@@ -70,10 +75,14 @@ const DriverCard = ({ item, selected, setSelected, recommended = false }: Driver
 
         <View className="flex flex-row items-center justify-start">
           <View className="flex flex-row items-center">
-            <BadgeDollarSign size={15} color={dark ? RIDEY_COLORS.accent : "#1D7653"} strokeWidth={1.9} />
+            <BadgeDollarSign
+              size={15}
+              color={dark ? RIDEY_COLORS.accent : "#1D56D6"}
+              strokeWidth={1.9}
+            />
             <Text
               className="text-sm font-JakartaRegular ml-1"
-              style={{ color: dark ? RIDEY_COLORS.accent : "#1D7653" }}
+              style={{ color: dark ? RIDEY_COLORS.accent : "#1D56D6" }}
             >
               ${item.price}
             </Text>
@@ -81,28 +90,28 @@ const DriverCard = ({ item, selected, setSelected, recommended = false }: Driver
 
           <Text
             className="text-[11px] font-JakartaMedium mx-1.5"
-            style={{ color: dark ? "#A6ABA7" : "#A0A19E" }}
+            style={{ color: dark ? "#A2A6AF" : "#989DA7" }}
           >
             ·
           </Text>
 
           <Text
             className="text-xs font-JakartaMedium"
-            style={{ color: dark ? "#B7BDB8" : "#737773" }}
+            style={{ color: dark ? "#B4B8C0" : "#6C727E" }}
           >
             {formatTime(item.time!)}
           </Text>
 
           <Text
             className="text-[11px] font-JakartaMedium mx-1.5"
-            style={{ color: dark ? "#A6ABA7" : "#A0A19E" }}
+            style={{ color: dark ? "#A2A6AF" : "#989DA7" }}
           >
             ·
           </Text>
 
           <Text
             className="text-xs font-JakartaMedium"
-            style={{ color: dark ? "#B7BDB8" : "#737773" }}
+            style={{ color: dark ? "#B4B8C0" : "#6C727E" }}
           >
             {item.car_seats} seats
           </Text>
@@ -110,7 +119,7 @@ const DriverCard = ({ item, selected, setSelected, recommended = false }: Driver
         {recommended && (
           <Text
             className="mt-1 text-[10px] font-JakartaExtraBold uppercase tracking-wider"
-            style={{ color: dark ? RIDEY_COLORS.accent : "#1D7653" }}
+            style={{ color: dark ? RIDEY_COLORS.accent : "#1D56D6" }}
           >
             Smart pick · balanced fare and ETA
           </Text>

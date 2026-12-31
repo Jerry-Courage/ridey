@@ -8,6 +8,7 @@ import {
   type VehicleType,
 } from "@/lib/server/fare-rates";
 import { getCountryCodeAt, getGeoapifyQuote } from "@/lib/server/geo";
+import { cleanStops } from "@/lib/stops";
 
 /** Busy pricing compares riders waiting and free drivers within this radius of the pickup. */
 const MARKET_RADIUS_KM = 5;
@@ -90,8 +91,9 @@ export async function POST(request: Request) {
     ) {
       return Response.json({ error: "Add a valid pickup and destination." }, { status: 400 });
     }
+    const stops = cleanStops(body.stops);
     const [route, countryCode] = await Promise.all([
-      getGeoapifyQuote(origin, destination),
+      getGeoapifyQuote(origin, destination, stops),
       getCountryCodeAt(origin.latitude, origin.longitude),
     ]);
     const sql = getSql();
@@ -121,22 +123,32 @@ export async function POST(request: Request) {
       rule,
       market,
     });
-    const pricing = { rush: price.rush, surge: price.surge, booking_fee: price.bookingFee };
+    // The rates go with the quote so each ride can later explain its own fare.
+    const pricing = { rush: price.rush, surge: price.surge, booking_fee: price.bookingFee, rule };
     const expiresAt = new Date(Date.now() + 5 * 60_000);
     const quotes = await sql`
       INSERT INTO ride_quotes(
         user_id, origin_address, destination_address, origin_latitude, origin_longitude,
         destination_latitude, destination_longitude, distance_m, duration_seconds,
-        country_code, currency_code, fare_amount, vehicle_fares, pricing, expires_at
+        country_code, currency_code, fare_amount, vehicle_fares, pricing, stops, expires_at
       ) VALUES (
         ${clerkId}, ${body.originAddress.trim()}, ${body.destinationAddress.trim()},
         ${origin.latitude}, ${origin.longitude}, ${destination.latitude}, ${destination.longitude},
         ${route.distanceMeters}, ${route.durationSeconds}, ${countryCode}, ${rule.currencyCode},
         ${price.fares.car}, ${JSON.stringify(price.fares)}::jsonb, ${JSON.stringify(pricing)}::jsonb,
-        ${expiresAt.toISOString()}
+        ${JSON.stringify(stops)}::jsonb, ${expiresAt.toISOString()}
       ) RETURNING id, currency_code, fare_amount, distance_m, duration_seconds, expires_at;
     `;
-    return Response.json({ data: { ...quotes[0], fares: price.fares, ...pricing } });
+    return Response.json({
+      data: {
+        ...quotes[0],
+        fares: price.fares,
+        rush: price.rush,
+        surge: price.surge,
+        booking_fee: price.bookingFee,
+        stops,
+      },
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (message === "GEOAPIFY_API_KEY is not configured on the server.")

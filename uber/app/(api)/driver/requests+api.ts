@@ -2,6 +2,7 @@ import { getRideyUser } from "@/lib/server/accounts";
 import { authenticatedClerkUserId, unauthorizedResponse } from "@/lib/server/auth";
 import { describeError, getSql } from "@/lib/server/db";
 import { getRequiredDriverDocumentIssue } from "@/lib/server/document-expiry";
+import { runScheduler } from "@/lib/server/scheduler";
 
 function distanceKm(
   a: { latitude: number; longitude: number },
@@ -75,10 +76,13 @@ export async function GET(request: Request) {
         code: "DRIVER_DOCUMENTS_BLOCKED",
       });
     }
+    // Booked-ahead rides that are due join the queue now.
+    await runScheduler(sql);
     const candidates = await sql`
       SELECT r.ride_id, r.origin_address, r.destination_address, r.origin_latitude,
         r.origin_longitude, r.destination_latitude, r.destination_longitude, r.ride_time,
         r.fare_price, r.currency_code, r.route_distance_m, r.requested_at, r.ride_preferences,
+        r.stops, r.scheduled_for,
         SPLIT_PART(COALESCE(ru.name, ''), ' ', 1) AS rider_first_name
       FROM rides r LEFT JOIN users ru ON ru.clerk_id = r.user_id
       WHERE r.status = 'searching' AND r.driver_id IS NULL

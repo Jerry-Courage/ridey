@@ -1,18 +1,9 @@
-import {
-  AudioQuality,
-  IOSOutputFormat,
-  requestRecordingPermissionsAsync,
-  setAudioModeAsync,
-  useAudioRecorder,
-  type RecordingOptions,
-} from "expo-audio";
-import * as FileSystem from "expo-file-system/legacy";
 import * as Speech from "expo-speech";
 import { Mic } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { FONT, usePalette } from "@/components/ui/RideyUI";
+import { useHoldToTalk } from "@/components/useHoldToTalk";
 import { authenticatedFetchAPI } from "@/lib/fetch";
 
 export type VoiceAction =
@@ -34,19 +25,6 @@ export type VoiceResult = {
   reply: string;
 };
 
-/** Small mono AAC clips: Gemini understands them and they upload fast on mobile data. */
-const VOICE_RECORDING: RecordingOptions = {
-  extension: ".m4a",
-  sampleRate: 16_000,
-  numberOfChannels: 1,
-  bitRate: 32_000,
-  android: { extension: ".m4a", outputFormat: "mpeg4", audioEncoder: "aac" },
-  ios: { outputFormat: IOSOutputFormat.MPEG4AAC, audioQuality: AudioQuality.LOW },
-  web: { mimeType: "audio/webm", bitsPerSecond: 32_000 },
-};
-const MAX_SECONDS = 12;
-const MIN_MS = 600;
-
 /** Reads a short message aloud, cutting off anything still being said. */
 export function say(text: string) {
   void Speech.stop()
@@ -66,87 +44,25 @@ type Props = {
 /** Hold to talk: records a short clip, works out the command and says what it's doing. */
 export default function VoiceButton({ getToken, allowed, context, onResult, hint }: Props) {
   const palette = usePalette();
-  const recorder = useAudioRecorder(VOICE_RECORDING);
-  const [state, setState] = useState<"idle" | "listening" | "thinking">("idle");
-  const [message, setMessage] = useState("");
-  const startedAt = useRef(0);
-  const limit = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const live = useRef(true);
-  /** True from the moment recording starts until it is stopped (also when the time limit fires). */
-  const recording = useRef(false);
-  /** Whether the finger is still on the button (it may lift while permission is being asked). */
-  const holding = useRef(false);
-
-  useEffect(
-    () => () => {
-      live.current = false;
-      if (limit.current) clearTimeout(limit.current);
-    },
-    [],
-  );
-
-  const start = async () => {
-    if (state !== "idle" || recording.current) return;
-    setMessage("");
-    const permission = await requestRecordingPermissionsAsync().catch(() => null);
-    if (!permission?.granted) {
-      setMessage("Allow the microphone to use voice commands.");
-      return;
-    }
-    try {
-      void Speech.stop().catch(() => undefined);
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-      await recorder.prepareToRecordAsync();
-      recorder.record();
-      recording.current = true;
-      startedAt.current = Date.now();
-      setState("listening");
-      limit.current = setTimeout(() => void finish(), MAX_SECONDS * 1000);
-      if (!holding.current) void finish();
-    } catch {
-      setMessage("Couldn't start the microphone.");
-      setState("idle");
-    }
-  };
-
-  const finish = async () => {
-    if (limit.current) clearTimeout(limit.current);
-    limit.current = null;
-    if (!recording.current) return;
-    recording.current = false;
-    setState("thinking");
-    try {
-      await recorder.stop();
-      // Let speech play through the loudspeaker again.
-      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(
-        () => undefined,
-      );
-      if (Date.now() - startedAt.current < MIN_MS) {
-        setMessage("Hold the button while you speak.");
-        return;
+  const talk = useHoldToTalk({
+    onClip: async (audio, mimeType) => {
+      try {
+        const result = await authenticatedFetchAPI("/(api)/ai/voice", getToken, {
+          method: "POST",
+          body: JSON.stringify({ audio, mimeType, allowed, context }),
+        });
+        if (!talk.isLive()) return;
+        const data = result.data as VoiceResult;
+        talk.setMessage(data.transcript ? `“${data.transcript}”` : "");
+        say(data.reply);
+        onResult(data);
+      } catch (caught) {
+        say("Sorry, voice isn't working right now. Use the buttons.");
+        throw caught;
       }
-      const uri = recorder.uri;
-      if (!uri) throw new Error("No recording.");
-      const audio = await FileSystem.readAsStringAsync(uri, { encoding: "base64" });
-      void FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
-      const result = await authenticatedFetchAPI("/(api)/ai/voice", getToken, {
-        method: "POST",
-        body: JSON.stringify({ audio, mimeType: "audio/mp4", allowed, context }),
-      });
-      if (!live.current) return;
-      const data = result.data as VoiceResult;
-      setMessage(data.transcript ? `“${data.transcript}”` : "");
-      say(data.reply);
-      onResult(data);
-    } catch (caught) {
-      if (!live.current) return;
-      const text = caught instanceof Error ? caught.message : "Couldn't understand that.";
-      setMessage(text);
-      say("Sorry, voice isn't working right now. Use the buttons.");
-    } finally {
-      if (live.current) setState("idle");
-    }
-  };
+    },
+  });
+  const { state, message } = talk;
 
   const listening = state === "listening";
   return (
@@ -156,29 +72,24 @@ export default function VoiceButton({ getToken, allowed, context, onResult, hint
         accessibilityLabel="Hold to give a voice command"
         accessibilityState={{ busy: state === "thinking" }}
         disabled={state === "thinking"}
-        onPressIn={() => {
-          holding.current = true;
-          void start();
-        }}
-        onPressOut={() => {
-          holding.current = false;
-          void finish();
-        }}
+        onPressIn={talk.pressIn}
+        onPressOut={talk.pressOut}
         style={({ pressed }) => [
           styles.button,
           {
-            backgroundColor: listening ? palette.tone.danger.fg : palette.text,
-            opacity: pressed && !listening ? 0.85 : 1,
+            backgroundColor: listening ? palette.tone.danger.fg : palette.card,
+            borderColor: listening ? palette.tone.danger.fg : palette.border,
+            opacity: pressed && !listening ? 0.8 : 1,
             transform: [{ scale: listening ? 1.04 : 1 }],
           },
         ]}
       >
         {state === "thinking" ? (
-          <ActivityIndicator color={palette.canvas} />
+          <ActivityIndicator color={palette.brandText} />
         ) : (
-          <Mic size={18} color={palette.canvas} strokeWidth={2.4} />
+          <Mic size={18} color={listening ? "#FFFFFF" : palette.brandText} strokeWidth={2.4} />
         )}
-        <Text style={[styles.label, { color: palette.canvas }]}>
+        <Text style={[styles.label, { color: listening ? "#FFFFFF" : palette.text }]}>
           {listening
             ? "Listening… let go when done"
             : state === "thinking"
@@ -200,6 +111,7 @@ const styles = StyleSheet.create({
   button: {
     alignItems: "center",
     borderRadius: 999,
+    borderWidth: 1,
     flexDirection: "row",
     gap: 8,
     justifyContent: "center",

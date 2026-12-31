@@ -32,7 +32,7 @@ const InputField = ({
             {label}
           </Text>
           <View
-            className={`flex flex-row justify-start items-center relative bg-neutral-100 dark:bg-[#20251F] rounded-full border border-neutral-100 dark:border-white/10 focus:border-[#32A875] ${containerStyle}`}
+            className={`flex flex-row justify-start items-center relative bg-neutral-100 dark:bg-[#1B2233] rounded-full border border-neutral-100 dark:border-white/10 focus:border-[#2B6CF0] ${containerStyle}`}
           >
             {icon && <Image source={icon} className={`w-6 h-6 ml-4 ${iconStyle}`} />}
             <TextInput

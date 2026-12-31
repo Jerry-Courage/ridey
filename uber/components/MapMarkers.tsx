@@ -36,11 +36,11 @@ export function DropoffSquare({ palette }: { palette: Palette }) {
     <View
       style={[
         styles.dropoff,
-        { backgroundColor: palette.dark ? "#F2F5F2" : "#1F2420", borderColor: "#FFFFFF" },
+        { backgroundColor: palette.dark ? "#F1F3F6" : "#1E2025", borderColor: "#FFFFFF" },
       ]}
     >
       <View
-        style={[styles.dropoffCore, { backgroundColor: palette.dark ? "#1F2420" : "#FFFFFF" }]}
+        style={[styles.dropoffCore, { backgroundColor: palette.dark ? "#1E2025" : "#FFFFFF" }]}
       />
     </View>
   );
@@ -197,14 +197,14 @@ const styles = StyleSheet.create({
     ...shadow,
   },
   windshield: {
-    backgroundColor: "rgba(7,18,12,0.55)",
+    backgroundColor: "rgba(6,12,28,0.55)",
     borderRadius: 2,
     height: 6,
     position: "absolute",
     width: 12,
   },
   rearWindow: {
-    backgroundColor: "rgba(7,18,12,0.4)",
+    backgroundColor: "rgba(6,12,28,0.4)",
     borderRadius: 2,
     bottom: 5,
     height: 4,

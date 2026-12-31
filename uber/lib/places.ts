@@ -10,6 +10,7 @@ import {
   type GeoapifyAddress,
 } from "@/lib/place-label";
 import { SERVICE_COUNTRY_CODE, inServiceArea } from "@/lib/service-area";
+import { cleanStops } from "@/lib/stops";
 
 import type { Place, Quote } from "@/lib/copilot";
 
@@ -284,6 +285,7 @@ export async function requestQuote(
   getToken: () => Promise<string | null>,
   pickup: Place,
   destination: Place,
+  stops: Place[] = [],
 ): Promise<Quote> {
   const result = await authenticatedFetchAPI("/(api)/ride/quote", getToken, {
     method: "POST",
@@ -292,6 +294,11 @@ export async function requestQuote(
       destination: { latitude: destination.latitude, longitude: destination.longitude },
       originAddress: pickup.address,
       destinationAddress: destination.address,
+      stops: stops.map((stop) => ({
+        address: stop.address,
+        latitude: stop.latitude,
+        longitude: stop.longitude,
+      })),
     }),
   });
   const data = result.data;
@@ -310,5 +317,6 @@ export async function requestQuote(
     surge: data.surge && typeof data.surge === "object" ? data.surge : undefined,
     rush: data.rush === true,
     bookingFee: Number(data.booking_fee) || 0,
+    stops: cleanStops(data.stops),
   };
 }

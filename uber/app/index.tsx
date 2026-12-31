@@ -52,7 +52,7 @@ const AuthenticatedPage = () => {
   if (!isLoaded || !destination)
     return (
       <View style={styles.loading}>
-        <ActivityIndicator color="#32A875" />
+        <ActivityIndicator color="#2B6CF0" />
       </View>
     );
 
@@ -64,7 +64,7 @@ export default Page;
 const styles = StyleSheet.create({
   loading: {
     alignItems: "center",
-    backgroundColor: "#080B0A",
+    backgroundColor: "#070A12",
     flex: 1,
     justifyContent: "center",
   },

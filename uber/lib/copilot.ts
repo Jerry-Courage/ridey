@@ -1,4 +1,5 @@
 import { vehicleFromText } from "@/lib/ride-intent";
+import { cleanStops, type Stop } from "@/lib/stops";
 
 import type { Ride, RideIntent } from "@/types/type";
 
@@ -30,6 +31,8 @@ export type Quote = {
   /** Weekday peak-hour pricing is on. */
   rush?: boolean;
   bookingFee?: number;
+  /** Extra stops priced into this quote, in order. */
+  stops?: Stop[];
 };
 
 /** What the rider pays for this vehicle class. */
@@ -51,6 +54,7 @@ export function quoteParams(quote: Quote) {
       surge: quote.surge,
       rush: quote.rush,
       bookingFee: quote.bookingFee,
+      stops: quote.stops?.length ? quote.stops : undefined,
     }),
   };
 }
@@ -65,10 +69,14 @@ export function quoteFromParams(params: {
   pricing?: string;
 }): Quote | null {
   if (!params.quoteId) return null;
-  let pricing: Pick<Quote, "fares" | "surge" | "rush" | "bookingFee"> = {};
+  let pricing: Pick<Quote, "fares" | "surge" | "rush" | "bookingFee" | "stops"> = {};
   try {
     const parsed = params.pricing ? JSON.parse(params.pricing) : null;
-    if (parsed && typeof parsed === "object") pricing = parsed;
+    if (parsed && typeof parsed === "object") {
+      const stops = cleanStops(parsed.stops);
+      pricing = { ...parsed, stops: stops.length ? stops : undefined };
+      if (!stops.length) delete pricing.stops;
+    }
   } catch {
     /* Older links have no pricing details; the car fare is used. */
   }
@@ -83,7 +91,13 @@ export function quoteFromParams(params: {
 }
 
 export type CopilotMessage =
-  | { id: string; role: "user"; text: string }
+  | {
+      id: string;
+      role: "user";
+      text: string;
+      /** Set when the rider spoke: what was heard and in which language. */
+      voice?: { transcript: string; language: string };
+    }
   | { id: string; role: "assistant"; kind: "text"; text: string; tone?: "danger" }
   | { id: string; role: "assistant"; kind: "plan"; intent: RideIntent; vehicle: VehicleType }
   | {
@@ -107,6 +121,17 @@ export type CopilotMessage =
       preferences: string[];
       /** Details for the driver, e.g. "Blue gate, red shirt". */
       pickupNote?: string | null;
+      /** A time to book ahead for, ISO; none means now. */
+      when?: string | null;
+    }
+  | {
+      id: string;
+      role: "assistant";
+      kind: "savePlace";
+      label: string;
+      query: string;
+      places: Place[];
+      selected?: number;
     };
 
 export type CopilotSuggestion = { label: string; prompt: string };
@@ -152,7 +177,27 @@ export function looksLikePlace(text: string) {
   if (value.length < 3 || value.length > 80) return false;
   if (/[?]$/.test(value) || /\d+\s*(?:am|pm)\b/i.test(value)) return false;
   if (value.split(/\s+/).length > 8) return false;
-  return !PREFERENCE_WORDS.test(value);
+  return !PREFERENCE_WORDS.test(value) && !REQUEST_WORDS.test(value);
+}
+
+/** "Can you book me a ride", "I need a trip": asking for a ride, not naming a place. */
+const REQUEST_WORDS =
+  /^(?:can|could|would|will|pls|plz|abeg|help|book|get|order|call|find|schedule|reserve|i\s+(?:want|need|wanna|would)|i'd)\b|\b(?:ride|rides|trip|trips|book|booking|later|schedule|scheduled)\b/i;
+
+/**
+ * "Book me a ride for later", "schedule a trip": the rider wants to book ahead
+ * but hasn't said when. A time like "tomorrow at 7" is read by parseWhen instead.
+ */
+export function wantsLater(text: string) {
+  return /\b(?:later|schedule|scheduled|book (?:it |a ride |a trip )?ahead|in advance|reserve)\b/i.test(
+    text,
+  );
+}
+
+export function askWhenAndWhere(hasDestination: boolean) {
+  return hasDestination
+    ? 'Sure, I can book it ahead. What time should I pick you up? For example "tomorrow at 7am". You can also pick the time on the next screen.'
+    : 'Sure, I can book a ride ahead. Where to, and when? For example "Kejetia tomorrow at 7am".';
 }
 
 /** Picks the vehicle the rider asked for, or the one that fits their luggage. */
@@ -240,8 +285,21 @@ export function recentPlaces(rides: Ride[] | null | undefined, limit = 3): Place
   return places;
 }
 
+/**
+ * Symbols we write ourselves so every phone shows the same thing: Android
+ * would otherwise print "GHS 16.00" and iPhone "GH₵16.00".
+ */
+const CURRENCY_SYMBOLS: Record<string, string> = { GHS: "GH₵" };
+
 export function formatMoney(amount: number, currency: string) {
   if (!Number.isFinite(amount)) return "—";
+  const symbol = CURRENCY_SYMBOLS[currency];
+  if (symbol) {
+    const digits = Math.abs(amount)
+      .toFixed(2)
+      .replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return `${amount < 0 ? "-" : ""}${symbol}${digits}`;
+  }
   try {
     return new Intl.NumberFormat(undefined, {
       style: "currency",
@@ -270,8 +328,18 @@ export function formatDistance(meters: number) {
 }
 
 /** Route params the existing confirm-ride screen expects. */
-export function confirmRideParams(quote: Quote, vehicle: VehicleType, pickupNote?: string | null) {
-  return { ...quoteParams(quote), vehicle, ...(pickupNote ? { pickupNote } : {}) };
+export function confirmRideParams(
+  quote: Quote,
+  vehicle: VehicleType,
+  pickupNote?: string | null,
+  when?: string | null,
+) {
+  return {
+    ...quoteParams(quote),
+    vehicle,
+    ...(pickupNote ? { pickupNote } : {}),
+    ...(when ? { when } : {}),
+  };
 }
 
 export function shortPlace(address: string) {

@@ -145,10 +145,10 @@ export default function DriverApplication() {
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [signingOut, setSigningOut] = useState(false);
 
-  const text = dark ? "#F5F7F5" : "#151914";
-  const muted = dark ? "#A7ADA8" : "#555E57";
+  const text = dark ? "#F4F7FC" : "#0E1628";
+  const muted = dark ? "#A3A8B1" : "#525761";
   const surface = dark ? "rgba(255,255,255,0.045)" : "rgba(255,255,255,0.72)";
-  const border = dark ? "rgba(255,255,255,0.12)" : "rgba(23,25,20,0.10)";
+  const border = dark ? "rgba(255,255,255,0.12)" : "rgba(19,21,26,0.10)";
 
   const loadApplication = useCallback(async () => {
     try {
@@ -438,7 +438,7 @@ export default function DriverApplication() {
 
   return (
     <SafeAreaView
-      style={{ flex: 1, backgroundColor: dark ? "#080B0A" : RIDEY_COLORS.light.background }}
+      style={{ flex: 1, backgroundColor: dark ? "#070A12" : RIDEY_COLORS.light.background }}
       edges={["top"]}
     >
       <KeyboardAvoidingView
@@ -474,7 +474,7 @@ export default function DriverApplication() {
               </Text>
             </Pressable>
           </View>
-          <Text style={[styles.eyebrow, { color: dark ? RIDEY_COLORS.accent : "#1D7653" }]}>
+          <Text style={[styles.eyebrow, { color: dark ? RIDEY_COLORS.accent : "#1D56D6" }]}>
             YOUR DRIVER JOURNEY
           </Text>
           <Text style={[styles.title, { color: text }]}>Drive with Ridey.</Text>
@@ -587,7 +587,7 @@ export default function DriverApplication() {
                                 backgroundColor:
                                   doc?.status === "approved"
                                     ? "rgba(53,213,154,0.14)"
-                                    : "rgba(50,168,117,0.15)",
+                                    : "rgba(43,108,240,0.15)",
                               },
                             ]}
                           >
@@ -736,7 +736,7 @@ export default function DriverApplication() {
                     <Ionicons
                       name="shield-checkmark-outline"
                       size={17}
-                      color={dark ? RIDEY_COLORS.accent : "#1D7653"}
+                      color={dark ? RIDEY_COLORS.accent : "#1D56D6"}
                     />
                     <Text style={[styles.tipText, { color: muted }]}>
                       Your information is only shared with Ridey’s verification team.
@@ -779,20 +779,20 @@ export default function DriverApplication() {
                             {
                               backgroundColor: active
                                 ? dark
-                                  ? "rgba(50,168,117,0.18)"
-                                  : "#E4F2E9"
+                                  ? "rgba(43,108,240,0.18)"
+                                  : "#DCE5FA"
                                 : surface,
                               borderColor: active
                                 ? dark
                                   ? RIDEY_COLORS.accent
-                                  : "#176B49"
+                                  : "#1A4FC4"
                                 : border,
                             },
                           ]}
                         >
                           <Text
                             style={{
-                              color: active ? (dark ? RIDEY_COLORS.accent : "#145A3E") : muted,
+                              color: active ? (dark ? RIDEY_COLORS.accent : "#173F9A") : muted,
                               fontFamily: "Jakarta-Bold",
                               textTransform: "capitalize",
                               fontSize: 12,
@@ -888,13 +888,13 @@ export default function DriverApplication() {
                     <View
                       style={[
                         styles.docsHeaderIcon,
-                        { backgroundColor: dark ? "rgba(50,168,117,0.15)" : "#E2F3EA" },
+                        { backgroundColor: dark ? "rgba(43,108,240,0.15)" : "#D8E3FD" },
                       ]}
                     >
                       <Ionicons
                         name="shield-checkmark-outline"
                         size={21}
-                        color={dark ? RIDEY_COLORS.accent : "#1D7653"}
+                        color={dark ? RIDEY_COLORS.accent : "#1D56D6"}
                       />
                     </View>
                     <View style={styles.docsHeaderCopy}>
@@ -907,15 +907,15 @@ export default function DriverApplication() {
                       style={[
                         styles.docsCountChip,
                         {
-                          backgroundColor: dark ? "rgba(50,168,117,0.13)" : "#E2F3EA",
-                          borderColor: dark ? "rgba(50,168,117,0.22)" : "#B9DDCA",
+                          backgroundColor: dark ? "rgba(43,108,240,0.13)" : "#D8E3FD",
+                          borderColor: dark ? "rgba(43,108,240,0.22)" : "#AABBE0",
                         },
                       ]}
                     >
                       <Text
                         style={[
                           styles.docsCount,
-                          { color: dark ? RIDEY_COLORS.accent : "#1D7653" },
+                          { color: dark ? RIDEY_COLORS.accent : "#1D56D6" },
                         ]}
                       >
                         {completeDocs.size}/{documentRows.length}
@@ -936,7 +936,7 @@ export default function DriverApplication() {
                               ? RIDEY_COLORS.accent
                               : dark
                                 ? "rgba(255,255,255,0.11)"
-                                : "rgba(23,25,20,0.09)",
+                                : "rgba(19,21,26,0.09)",
                           },
                         ]}
                       />
@@ -960,7 +960,7 @@ export default function DriverApplication() {
                             backgroundColor: dark
                               ? "rgba(255,255,255,0.026)"
                               : "rgba(250,250,247,0.86)",
-                            borderColor: dark ? "rgba(255,255,255,0.075)" : "rgba(29,31,26,0.075)",
+                            borderColor: dark ? "rgba(255,255,255,0.075)" : "rgba(25,27,32,0.075)",
                           },
                         ]}
                       >
@@ -995,10 +995,10 @@ export default function DriverApplication() {
                                 backgroundColor: isReady
                                   ? dark
                                     ? "rgba(53,213,154,0.10)"
-                                    : "#E9F6EE"
+                                    : "#E1EAFE"
                                   : dark
                                     ? "rgba(255,255,255,0.055)"
-                                    : "#F0EFEA",
+                                    : "#E9ECF2",
                               },
                             ]}
                           >
@@ -1035,7 +1035,7 @@ export default function DriverApplication() {
                                 {
                                   backgroundColor: dark
                                     ? "rgba(255,255,255,0.10)"
-                                    : "rgba(23,25,20,0.08)",
+                                    : "rgba(19,21,26,0.08)",
                                 },
                               ]}
                             >
@@ -1060,7 +1060,7 @@ export default function DriverApplication() {
                               {
                                 borderTopColor: dark
                                   ? "rgba(255,255,255,0.065)"
-                                  : "rgba(29,31,26,0.065)",
+                                  : "rgba(25,27,32,0.065)",
                               },
                             ]}
                           >
@@ -1132,14 +1132,14 @@ function Field({
   keyboardType?: "default" | "number-pad";
   compact?: boolean;
 }) {
-  const text = dark ? "#F5F7F5" : "#171819";
+  const text = dark ? "#F4F7FC" : "#171819";
   return (
     <View style={[styles.field, compact && styles.compactField]}>
       <Text
         style={[
           styles.fieldLabel,
           compact && styles.compactFieldLabel,
-          { color: dark ? "#C2C8C3" : "#565B57" },
+          { color: dark ? "#C0C3CA" : "#515660" },
         ]}
       >
         {label}
@@ -1148,15 +1148,15 @@ function Field({
         value={value}
         onChangeText={onChange}
         placeholder={placeholder ?? label}
-        placeholderTextColor={dark ? "#777E79" : "#626B64"}
+        placeholderTextColor={dark ? "#717784" : "#5E646F"}
         keyboardType={keyboardType ?? "default"}
         autoCapitalize="words"
         style={[
           styles.input,
           compact && styles.compactInput,
           {
-            backgroundColor: dark ? "rgba(255,255,255,0.055)" : "rgba(246,246,243,0.92)",
-            borderColor: dark ? "rgba(255,255,255,0.10)" : "rgba(25,27,23,0.08)",
+            backgroundColor: dark ? "rgba(255,255,255,0.055)" : "rgba(242,244,247,0.92)",
+            borderColor: dark ? "rgba(255,255,255,0.10)" : "rgba(22,24,28,0.08)",
             color: text,
           },
         ]}
@@ -1195,7 +1195,7 @@ function InlineFeedback({
         styles.inlineFeedback,
         {
           backgroundColor: dark ? "rgba(255,255,255,0.055)" : "rgba(255,255,255,0.84)",
-          borderColor: dark ? "rgba(255,255,255,0.10)" : "rgba(23,25,20,0.08)",
+          borderColor: dark ? "rgba(255,255,255,0.10)" : "rgba(19,21,26,0.08)",
         },
       ]}
     >
@@ -1203,10 +1203,10 @@ function InlineFeedback({
         <Ionicons name={icon} size={18} color={color} />
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={[styles.inlineFeedbackTitle, { color: dark ? "#F5F7F5" : "#171819" }]}>
+        <Text style={[styles.inlineFeedbackTitle, { color: dark ? "#F4F7FC" : "#171819" }]}>
           {title}
         </Text>
-        <Text style={[styles.inlineFeedbackMessage, { color: dark ? "#A7ADA8" : "#555E57" }]}>
+        <Text style={[styles.inlineFeedbackMessage, { color: dark ? "#A3A8B1" : "#525761" }]}>
           {message}
         </Text>
       </View>
@@ -1229,17 +1229,17 @@ function DriverJourneyArt({ dark, step }: { dark: boolean; step: ApplicationStep
     return () => animation.stop();
   }, [float]);
 
-  const ink = dark ? "#F5F7F5" : "#151914";
-  const quiet = dark ? "#A7ADA8" : "#555E57";
-  const tile = dark ? "#20251F" : "#FFFFFF";
-  const stroke = dark ? "rgba(255,255,255,0.12)" : "rgba(37,39,31,0.10)";
+  const ink = dark ? "#F4F7FC" : "#0E1628";
+  const quiet = dark ? "#A3A8B1" : "#525761";
+  const tile = dark ? "#1B2233" : "#FFFFFF";
+  const stroke = dark ? "rgba(255,255,255,0.12)" : "rgba(29,33,41,0.10)";
 
   return (
     <View accessibilityLabel={`Illustration: ${stepArt.title}`} style={styles.artwork}>
       <View
         style={[
           styles.artGlow,
-          { backgroundColor: dark ? "rgba(50,168,117,0.10)" : "rgba(50,168,117,0.17)" },
+          { backgroundColor: dark ? "rgba(43,108,240,0.10)" : "rgba(43,108,240,0.17)" },
         ]}
       />
       <View
@@ -1251,7 +1251,7 @@ function DriverJourneyArt({ dark, step }: { dark: boolean; step: ApplicationStep
         <View
           style={[
             styles.roadDash,
-            { backgroundColor: dark ? "rgba(50,168,117,0.50)" : "rgba(177,142,38,0.55)" },
+            { backgroundColor: dark ? "rgba(43,108,240,0.50)" : "rgba(177,142,38,0.55)" },
           ]}
         />
       </View>
@@ -1284,13 +1284,13 @@ function DriverJourneyArt({ dark, step }: { dark: boolean; step: ApplicationStep
         <View
           style={[
             styles.artShield,
-            { backgroundColor: dark ? "rgba(50,168,117,0.15)" : "#E5F4EB" },
+            { backgroundColor: dark ? "rgba(43,108,240,0.15)" : "#DCE6FD" },
           ]}
         >
           <Ionicons
             name="shield-checkmark-outline"
             size={20}
-            color={dark ? RIDEY_COLORS.accent : "#1D7653"}
+            color={dark ? RIDEY_COLORS.accent : "#1D56D6"}
           />
         </View>
         <Text style={[styles.artMicro, { color: ink }]}>RIDEY</Text>
@@ -1372,7 +1372,7 @@ const styles = StyleSheet.create({
     elevation: 7,
     height: 82,
     justifyContent: "center",
-    shadowColor: "#1D7653",
+    shadowColor: "#1D56D6",
     shadowOffset: { height: 6, width: 0 },
     shadowOpacity: 0.18,
     shadowRadius: 10,
@@ -1407,7 +1407,7 @@ const styles = StyleSheet.create({
   progressTitle: { fontSize: 9, fontWeight: "900", letterSpacing: 1.2 },
   progressHint: { fontSize: 10, fontWeight: "600" },
   progressTrack: {
-    backgroundColor: "rgba(128,132,124,0.17)",
+    backgroundColor: "rgba(118,125,138,0.17)",
     borderRadius: 5,
     height: 5,
     overflow: "hidden",

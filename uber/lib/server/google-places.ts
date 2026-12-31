@@ -122,3 +122,70 @@ export async function placeDetails(placeId: string, sessionToken?: string) {
   if (!response.ok) throw new Error(`PLACES_HTTP_${response.status}`);
   return parseDetails((await response.json()) as DetailsPayload);
 }
+
+type NearbyPayload = {
+  places?: {
+    displayName?: { text?: string };
+    location?: { latitude?: number; longitude?: number };
+    primaryTypeDisplayName?: { text?: string };
+  }[];
+};
+
+export type Landmark = LatLng & { name: string; kind?: string };
+
+/** Easy-to-spot places a driver can find: filling stations, shops, banks, churches, schools. */
+const LANDMARK_TYPES = [
+  "gas_station",
+  "supermarket",
+  "shopping_mall",
+  "convenience_store",
+  "pharmacy",
+  "bank",
+  "atm",
+  "restaurant",
+  "fast_food_restaurant",
+  "cafe",
+  "hotel",
+  "school",
+  "university",
+  "church",
+  "mosque",
+  "hospital",
+  "bus_station",
+  "transit_station",
+];
+
+export function parseNearby(payload: NearbyPayload): Landmark[] {
+  return (payload.places ?? []).flatMap((place) => {
+    const name = place.displayName?.text?.trim();
+    const latitude = Number(place.location?.latitude);
+    const longitude = Number(place.location?.longitude);
+    if (!name || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return [];
+    const kind = place.primaryTypeDisplayName?.text?.trim();
+    return [{ name: name.slice(0, 80), latitude, longitude, ...(kind ? { kind } : {}) }];
+  });
+}
+
+/** Named landmarks within `radius` metres, nearest first. */
+export async function nearbyLandmarks(near: LatLng, radius = 150) {
+  const apiKey = key();
+  if (!apiKey) throw new Error("PLACES_NOT_CONFIGURED");
+  const response = await fetch(`${BASE}/places:searchNearby`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Goog-Api-Key": apiKey,
+      "X-Goog-FieldMask": "places.displayName,places.location,places.primaryTypeDisplayName",
+    },
+    body: JSON.stringify({
+      includedTypes: LANDMARK_TYPES,
+      maxResultCount: 5,
+      rankPreference: "DISTANCE",
+      languageCode: "en",
+      regionCode: SERVICE_COUNTRY_CODE,
+      locationRestriction: { circle: { center: near, radius } },
+    }),
+  });
+  if (!response.ok) throw new Error(`PLACES_HTTP_${response.status}`);
+  return parseNearby((await response.json()) as NearbyPayload);
+}

@@ -1,18 +1,21 @@
 import { authenticatedClerkUserId, unauthorizedResponse } from "@/lib/server/auth";
 import { describeError, getSql } from "@/lib/server/db";
 import { expireStaleSearches } from "@/lib/server/ride-lifecycle";
+import { runScheduler } from "@/lib/server/scheduler";
 
 export async function GET(request: Request) {
   const clerkId = await authenticatedClerkUserId(request);
   if (!clerkId) return unauthorizedResponse();
   try {
     const sql = getSql();
+    await runScheduler(sql);
     await expireStaleSearches(sql, clerkId);
     const rides = await sql`
       SELECT r.ride_id, r.origin_address, r.destination_address, r.origin_latitude,
         r.origin_longitude, r.destination_latitude, r.destination_longitude, r.ride_time,
         r.fare_price, r.currency_code, r.status, r.settlement_method, r.settlement_status,
-        r.user_id, r.requested_at, r.created_at, r.completed_at,
+        r.user_id, r.requested_at, r.created_at, r.completed_at, r.stops, r.scheduled_for,
+        r.schedule_id,
         CASE WHEN d.id IS NULL THEN NULL ELSE jsonb_build_object(
           'first_name', d.first_name, 'last_name', d.last_name, 'car_seats', d.car_seats
         ) END AS driver

@@ -1,5 +1,4 @@
 import { useAuth, useSignIn } from "@clerk/clerk-expo";
-import type { SignInResource } from "@clerk/types";
 import { Link, router } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -12,9 +11,16 @@ import OAuth from "@/components/OAuth";
 import { getAuthErrorMessage } from "@/lib/auth-errors";
 import { authenticatedFetchAPI } from "@/lib/fetch";
 
+import type { SignInResource } from "@clerk/types";
+
 type CodeChallenge =
   | { stage: "first"; strategy: "email_code" | "phone_code"; factorId: string; destination: string }
-  | { stage: "second"; strategy: "email_code" | "phone_code" | "totp" | "backup_code"; factorId?: string; destination?: string };
+  | {
+      stage: "second";
+      strategy: "email_code" | "phone_code" | "totp" | "backup_code";
+      factorId?: string;
+      destination?: string;
+    };
 type LegacySecondFactor = {
   strategy: string;
   emailAddressId?: string;
@@ -48,7 +54,9 @@ function ConfiguredSignIn() {
     }
 
     if (attempt.status === "needs_first_factor") {
-      const passwordFactor = attempt.supportedFirstFactors.find((factor) => factor.strategy === "password");
+      const passwordFactor = attempt.supportedFirstFactors.find(
+        (factor) => factor.strategy === "password",
+      );
       if (retryPassword && passwordFactor) {
         const passwordAttempt = await signIn.attemptFirstFactor({
           strategy: "password",
@@ -60,9 +68,14 @@ function ConfiguredSignIn() {
         }
       }
 
-      const emailFactor = attempt.supportedFirstFactors.find((factor) => factor.strategy === "email_code");
+      const emailFactor = attempt.supportedFirstFactors.find(
+        (factor) => factor.strategy === "email_code",
+      );
       if (emailFactor) {
-        await signIn.prepareFirstFactor({ strategy: "email_code", emailAddressId: emailFactor.emailAddressId });
+        await signIn.prepareFirstFactor({
+          strategy: "email_code",
+          emailAddressId: emailFactor.emailAddressId,
+        });
         setChallenge({
           stage: "first",
           strategy: "email_code",
@@ -73,9 +86,14 @@ function ConfiguredSignIn() {
         return;
       }
 
-      const phoneFactor = attempt.supportedFirstFactors.find((factor) => factor.strategy === "phone_code");
+      const phoneFactor = attempt.supportedFirstFactors.find(
+        (factor) => factor.strategy === "phone_code",
+      );
       if (phoneFactor) {
-        await signIn.prepareFirstFactor({ strategy: "phone_code", phoneNumberId: phoneFactor.phoneNumberId });
+        await signIn.prepareFirstFactor({
+          strategy: "phone_code",
+          phoneNumberId: phoneFactor.phoneNumberId,
+        });
         setChallenge({
           stage: "first",
           strategy: "phone_code",
@@ -86,7 +104,9 @@ function ConfiguredSignIn() {
         return;
       }
 
-      setError("Clerk requires a sign-in method that isn’t enabled in this app. Check the allowed sign-in methods in your Clerk Dashboard.");
+      setError(
+        "Clerk requires a sign-in method that isn’t enabled in this app. Check the allowed sign-in methods in your Clerk Dashboard.",
+      );
       return;
     }
 
@@ -100,7 +120,10 @@ function ConfiguredSignIn() {
           strategy: "email_code";
           emailAddressId: string;
         }) => Promise<SignInResource>;
-        await prepareEmailSecondFactor({ strategy: "email_code", emailAddressId: emailFactor.emailAddressId });
+        await prepareEmailSecondFactor({
+          strategy: "email_code",
+          emailAddressId: emailFactor.emailAddressId,
+        });
         setChallenge({
           stage: "second",
           strategy: "email_code",
@@ -112,7 +135,10 @@ function ConfiguredSignIn() {
       }
       const phoneFactor = factors.find((factor) => factor.strategy === "phone_code");
       if (phoneFactor?.phoneNumberId) {
-        await signIn.prepareSecondFactor({ strategy: "phone_code", phoneNumberId: phoneFactor.phoneNumberId });
+        await signIn.prepareSecondFactor({
+          strategy: "phone_code",
+          phoneNumberId: phoneFactor.phoneNumberId,
+        });
         setChallenge({
           stage: "second",
           strategy: "phone_code",
@@ -142,11 +168,15 @@ function ConfiguredSignIn() {
     }
 
     if (attempt.status === "needs_new_password") {
-      setError("Clerk requires a password reset before sign-in. Use the password reset option in your Clerk sign-in settings, then try again.");
+      setError(
+        "Clerk requires a password reset before sign-in. Use the password reset option in your Clerk sign-in settings, then try again.",
+      );
       return;
     }
 
-    setError("Clerk couldn’t finish signing you in. Check your account’s enabled sign-in methods and try again.");
+    setError(
+      "Clerk couldn’t finish signing you in. Check your account’s enabled sign-in methods and try again.",
+    );
   };
 
   const submit = async () => {
@@ -184,7 +214,10 @@ function ConfiguredSignIn() {
     try {
       let attempt: SignInResource;
       if (challenge.stage === "first") {
-        attempt = await signIn.attemptFirstFactor({ strategy: challenge.strategy, code: code.trim() });
+        attempt = await signIn.attemptFirstFactor({
+          strategy: challenge.strategy,
+          code: code.trim(),
+        });
       } else if (challenge.strategy === "email_code") {
         const attemptEmailSecondFactor = signIn.attemptSecondFactor as unknown as (params: {
           strategy: "email_code";
@@ -192,33 +225,66 @@ function ConfiguredSignIn() {
         }) => Promise<SignInResource>;
         attempt = await attemptEmailSecondFactor({ strategy: "email_code", code: code.trim() });
       } else {
-        attempt = await signIn.attemptSecondFactor({ strategy: challenge.strategy, code: code.trim() });
+        attempt = await signIn.attemptSecondFactor({
+          strategy: challenge.strategy,
+          code: code.trim(),
+        });
       }
       await continueAttempt(attempt);
     } catch (caught) {
-      setError(getAuthErrorMessage(caught, "That code couldn’t be verified. Check it and try again."));
+      setError(
+        getAuthErrorMessage(caught, "That code couldn’t be verified. Check it and try again."),
+      );
     } finally {
       setBusy(false);
     }
   };
 
   const resendCode = async () => {
-    if (!isLoaded || !signIn || !challenge || busy || challenge.strategy === "totp" || challenge.strategy === "backup_code") return;
+    if (
+      !isLoaded ||
+      !signIn ||
+      !challenge ||
+      busy ||
+      challenge.strategy === "totp" ||
+      challenge.strategy === "backup_code"
+    )
+      return;
     setBusy(true);
     setError("");
     try {
       if (challenge.stage === "first" && challenge.strategy === "email_code") {
-        await signIn.prepareFirstFactor({ strategy: "email_code", emailAddressId: challenge.factorId });
+        await signIn.prepareFirstFactor({
+          strategy: "email_code",
+          emailAddressId: challenge.factorId,
+        });
       } else if (challenge.stage === "first" && challenge.strategy === "phone_code") {
-        await signIn.prepareFirstFactor({ strategy: "phone_code", phoneNumberId: challenge.factorId });
-      } else if (challenge.stage === "second" && challenge.strategy === "phone_code" && challenge.factorId) {
-        await signIn.prepareSecondFactor({ strategy: "phone_code", phoneNumberId: challenge.factorId });
-      } else if (challenge.stage === "second" && challenge.strategy === "email_code" && challenge.factorId) {
+        await signIn.prepareFirstFactor({
+          strategy: "phone_code",
+          phoneNumberId: challenge.factorId,
+        });
+      } else if (
+        challenge.stage === "second" &&
+        challenge.strategy === "phone_code" &&
+        challenge.factorId
+      ) {
+        await signIn.prepareSecondFactor({
+          strategy: "phone_code",
+          phoneNumberId: challenge.factorId,
+        });
+      } else if (
+        challenge.stage === "second" &&
+        challenge.strategy === "email_code" &&
+        challenge.factorId
+      ) {
         const prepareEmailSecondFactor = signIn.prepareSecondFactor as unknown as (params: {
           strategy: "email_code";
           emailAddressId: string;
         }) => Promise<SignInResource>;
-        await prepareEmailSecondFactor({ strategy: "email_code", emailAddressId: challenge.factorId });
+        await prepareEmailSecondFactor({
+          strategy: "email_code",
+          emailAddressId: challenge.factorId,
+        });
       }
       setCode("");
     } catch (caught) {
@@ -234,21 +300,24 @@ function ConfiguredSignIn() {
     setError("");
   };
 
-  const challengeTitle = challenge?.strategy === "totp"
-    ? "Authenticator code"
-    : challenge?.strategy === "backup_code"
-      ? "Backup code"
-      : "Check your inbox";
+  const challengeTitle =
+    challenge?.strategy === "totp"
+      ? "Authenticator code"
+      : challenge?.strategy === "backup_code"
+        ? "Backup code"
+        : "Check your inbox";
 
   return (
     <AuthShell
       eyebrow={challenge ? "SECURE SIGN IN" : "WELCOME BACK"}
-      title={challenge ? challengeTitle : "Good to see you."}
-      description={challenge
-        ? challenge.destination
-          ? `Enter the code sent to ${challenge.destination}.`
-          : "Enter the current code from your authenticator app."
-        : "Sign in to pick up where your next ride begins."}
+      title={challenge ? challengeTitle : "Good to see you again."}
+      description={
+        challenge
+          ? challenge.destination
+            ? `Enter the code sent to ${challenge.destination}.`
+            : "Enter the current code from your authenticator app."
+          : "Sign in to book your next ride."
+      }
     >
       {(colors) => (
         <View>
@@ -258,9 +327,14 @@ function ConfiguredSignIn() {
                 colors={colors}
                 label={challenge.strategy === "backup_code" ? "Backup code" : "Verification code"}
                 icon="shield-checkmark-outline"
-                placeholder={challenge.strategy === "backup_code" ? "Enter a backup code" : "Enter code"}
+                placeholder={
+                  challenge.strategy === "backup_code" ? "Enter a backup code" : "Enter code"
+                }
                 value={code}
-                onChangeText={(value) => { setCode(value); setError(""); }}
+                onChangeText={(value) => {
+                  setCode(value);
+                  setError("");
+                }}
                 keyboardType={challenge.strategy === "backup_code" ? "default" : "number-pad"}
                 autoCapitalize="none"
                 autoComplete="one-time-code"
@@ -268,7 +342,11 @@ function ConfiguredSignIn() {
                 returnKeyType="done"
                 onSubmitEditing={() => void verifyCode()}
               />
-              {error ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.error }]}>{error}</Text> : null}
+              {error ? (
+                <Text accessibilityRole="alert" style={[styles.error, { color: colors.error }]}>
+                  {error}
+                </Text>
+              ) : null}
               <AuthActionButton
                 title="Verify and sign in"
                 onPress={() => void verifyCode()}
@@ -276,8 +354,14 @@ function ConfiguredSignIn() {
                 disabled={!isLoaded || !code.trim()}
               />
               {challenge.strategy !== "totp" && challenge.strategy !== "backup_code" ? (
-                <Pressable onPress={() => void resendCode()} disabled={busy} style={styles.secondaryAction}>
-                  <Text style={[styles.secondaryText, { color: colors.mutedText }]}>{busy ? "Sending…" : "Resend code"}</Text>
+                <Pressable
+                  onPress={() => void resendCode()}
+                  disabled={busy}
+                  style={styles.secondaryAction}
+                >
+                  <Text style={[styles.secondaryText, { color: colors.mutedText }]}>
+                    {busy ? "Sending…" : "Resend code"}
+                  </Text>
                 </Pressable>
               ) : null}
               <Pressable onPress={returnToPassword} disabled={busy} style={styles.secondaryAction}>
@@ -313,7 +397,11 @@ function ConfiguredSignIn() {
                 returnKeyType="done"
                 onSubmitEditing={() => void submit()}
               />
-              {error ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.error }]}>{error}</Text> : null}
+              {error ? (
+                <Text accessibilityRole="alert" style={[styles.error, { color: colors.error }]}>
+                  {error}
+                </Text>
+              ) : null}
               <AuthActionButton
                 title="Sign in"
                 onPress={() => void submit()}

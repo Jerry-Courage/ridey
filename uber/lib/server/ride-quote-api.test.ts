@@ -95,7 +95,7 @@ describe("ride fare quote API", () => {
     expect(insertValues).toContain(13);
     expect(insertValues).toContain(JSON.stringify({ car: 13, keke: 10.5, bike: 8 }));
     expect(getCountryCodeAt).toHaveBeenCalledWith(5.6037, -0.187);
-    expect(getGeoapifyQuote).toHaveBeenCalledWith(rideRequest.origin, rideRequest.destination);
+    expect(getGeoapifyQuote).toHaveBeenCalledWith(rideRequest.origin, rideRequest.destination, []);
   });
 
   it("raises the price of a vehicle class that is short of drivers", async () => {
