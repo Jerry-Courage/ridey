@@ -4,7 +4,7 @@ import {
   isRideyAdmin,
   unauthorizedResponse,
 } from "@/lib/server/auth";
-import { getSql } from "@/lib/server/db";
+import { describeError, getSql } from "@/lib/server/db";
 import { getRequiredDriverDocumentIssue } from "@/lib/server/document-expiry";
 import {
   canReviewDriverApplication,
@@ -42,7 +42,7 @@ export async function GET(request: Request) {
       : [];
     return Response.json({ data: applications, documents });
   } catch (error) {
-    console.error("Admin driver queue failed:", error instanceof Error ? error.name : "unknown");
+    console.error("Admin driver queue failed:", describeError(error));
     return Response.json({ error: "Unable to load the driver review queue." }, { status: 500 });
   }
 }

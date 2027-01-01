@@ -33,7 +33,7 @@ export default function AuthActionButton({
         style={[styles.button, inactive && styles.inactive]}
       >
         {loading ? (
-          <ActivityIndicator color={RIDEY_COLORS.background} />
+          <ActivityIndicator color="#FFFFFF" />
         ) : (
           <Text style={styles.label}>{title}</Text>
         )}
@@ -52,5 +52,5 @@ const styles = StyleSheet.create({
     marginTop: 20,
   },
   inactive: { opacity: 0.56 },
-  label: { color: RIDEY_COLORS.background, fontSize: 15, fontWeight: "800" },
+  label: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
 });

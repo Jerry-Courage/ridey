@@ -1,5 +1,4 @@
 import { useAuth, useSignUp } from "@clerk/clerk-expo";
-import { RideyIcon as Ionicons } from "@/components/RideyIcon";
 import { Link, router, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import { Alert, LayoutAnimation, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
@@ -9,6 +8,7 @@ import AuthShell from "@/components/AuthShell";
 import AuthTextField from "@/components/AuthTextField";
 import BackendSetupNotice from "@/components/BackendSetupNotice";
 import OAuth from "@/components/OAuth";
+import { RideyIcon as Ionicons } from "@/components/RideyIcon";
 import { describeIncompleteSignUp, getAuthErrorMessage } from "@/lib/auth-errors";
 import { authenticatedFetchAPI } from "@/lib/fetch";
 
@@ -210,7 +210,7 @@ function ConfiguredSignUp() {
       title={step === "details" ? "Create your account" : "Check your inbox"}
       description={
         step === "details"
-          ? "A smoother ride starts with you."
+          ? "It only takes a minute. Then you're ready to ride."
           : `Enter the code sent to ${form.email}.`
       }
       compactHero={step !== "details"}
@@ -422,7 +422,7 @@ const styles = StyleSheet.create({
   },
   emailIcon: {
     alignItems: "center",
-    backgroundColor: "#32A875",
+    backgroundColor: "#2B6CF0",
     borderRadius: 13,
     height: 40,
     justifyContent: "center",

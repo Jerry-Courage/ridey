@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "uber",
+    "name": "Ridey",
     "slug": "uber",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -9,9 +9,9 @@
     "scheme": "myapp",
     "userInterfaceStyle": "automatic",
     "splash": {
-      "image": "./assets/images/splash.png",
+      "image": "./assets/images/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#080B0A"
+      "backgroundColor": "#2B6CF0"
     },
     "ios": {
       "supportsTablet": true
@@ -19,7 +19,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#2B6CF0"
       }
     },
     "web": {
@@ -37,10 +37,32 @@
         {
           "locationWhenInUsePermission": "Ridey uses your location to set pickup points, find nearby drivers, and share a driver's location during an active trip."
         }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Ridey uses the microphone only while you hold the voice button, so you can accept rides and update trips hands-free."
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#2B6CF0"
+        }
       ]
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "57cfabc8-95cd-4097-b04a-8aac8351e394"
+      }
+    },
+    "owner": "jsmith2020"
   }
 }

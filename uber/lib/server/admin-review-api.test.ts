@@ -83,7 +83,7 @@ describe("admin driver review API", () => {
 
     expect(response.status).toBe(409);
     expect(mockSql).toHaveBeenCalledTimes(2);
-    expect(lastQuery()).toContain("SELECT document_type, status, expires_on, upload_confirmed");
+    expect(lastQuery()).toContain("SELECT doc.document_type, doc.status, doc.expires_on, doc.upload_confirmed");
   });
 
   it("creates a driver only after all latest required documents are approved", async () => {

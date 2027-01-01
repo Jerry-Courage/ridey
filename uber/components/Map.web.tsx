@@ -10,18 +10,18 @@ export default function Map() {
   const dark = colorScheme === "dark";
   const { userAddress, destinationAddress } = useLocationStore();
   return (
-    <View style={[styles.container, { backgroundColor: dark ? "#17212D" : "#ECEFE9" }]}>
+    <View style={[styles.container, { backgroundColor: dark ? "#17212D" : "#E8EBF1" }]}>
       <View style={styles.grid} />
       <View style={[styles.pin, { backgroundColor: RIDEY_COLORS.accent }]}>
         <Text style={styles.pinText}>●</Text>
       </View>
-      <View style={[styles.label, { backgroundColor: dark ? "#101512" : "#FFFFFF" }]}>
-        <Text style={[styles.labelText, { color: dark ? "#F5F7F5" : "#171819" }]} numberOfLines={1}>
+      <View style={[styles.label, { backgroundColor: dark ? "#0D1220" : "#FFFFFF" }]}>
+        <Text style={[styles.labelText, { color: dark ? "#F4F7FC" : "#171819" }]} numberOfLines={1}>
           {userAddress || "Choose a pickup"}
         </Text>
         {destinationAddress ? (
           <Text
-            style={[styles.destination, { color: dark ? "#A7ADA8" : "#555E57" }]}
+            style={[styles.destination, { color: dark ? "#A3A8B1" : "#525761" }]}
             numberOfLines={1}
           >
             → {destinationAddress}
@@ -46,7 +46,7 @@ const styles = StyleSheet.create({
     width: "140%",
     height: "140%",
     borderWidth: 1,
-    borderColor: "rgba(145,155,147,0.35)",
+    borderColor: "rgba(142,147,158,0.35)",
     transform: [{ rotate: "-18deg" }],
   },
   pin: { alignItems: "center", borderRadius: 19, height: 38, justifyContent: "center", width: 38 },

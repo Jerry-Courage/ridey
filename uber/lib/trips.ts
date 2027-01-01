@@ -26,6 +26,7 @@ export function tripStatus(ride: Ride): { label: string; tone: TripTone } {
     if (settlement === "rider_reported") return { label: "Awaiting driver", tone: "warning" };
     return { label: "Settle payment", tone: "warning" };
   }
+  if (status === "scheduled") return { label: "Booked", tone: "brand" };
   if (status === "cancelled") return { label: "Cancelled", tone: "neutral" };
   if (status === "expired") return { label: "No driver found", tone: "neutral" };
   if (status === "in_progress") return { label: "On the way", tone: "brand" };

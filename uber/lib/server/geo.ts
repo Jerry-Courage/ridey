@@ -1,14 +1,21 @@
+import { routeWaypoints, type Stop } from "@/lib/stops";
+
 const geoapifyKey = () => process.env.GEOAPIFY_API_KEY ?? process.env.EXPO_PUBLIC_GEOAPIFY_API_KEY;
 
 export async function getGeoapifyQuote(
   origin: { latitude: number; longitude: number },
   destination: { latitude: number; longitude: number },
+  /** Extra stops on the way, in order. */
+  stops: Stop[] = [],
 ) {
   const key = geoapifyKey();
   if (!key) throw new Error("GEOAPIFY_API_KEY is not configured on the server.");
   const params = new URLSearchParams({
-    waypoints: `${origin.latitude},${origin.longitude}|${destination.latitude},${destination.longitude}`,
+    waypoints: routeWaypoints(origin, stops, destination),
     mode: "drive",
+    // Typical traffic for the road type instead of empty roads, so trip times
+    // (and the per-minute part of the fare) match what riders actually see.
+    traffic: "approximated",
     format: "json",
     apiKey: key,
   });

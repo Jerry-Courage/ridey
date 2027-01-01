@@ -1,38 +1,72 @@
 import { useAuth } from "@clerk/clerk-expo";
-import { RideyIcon as Ionicons } from "@/components/RideyIcon";
 import * as Location from "expo-location";
 import { router, useLocalSearchParams } from "expo-router";
-import { useColorScheme } from "nativewind";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Banknote,
+  Check,
+  CircleSlash,
+  Clock3,
+  Navigation2,
+  RefreshCw,
+  Smartphone,
+  Star,
+  type LucideIcon,
+} from "lucide-react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Animated,
   Alert,
+  Animated,
   Easing,
   Linking,
-  Pressable,
   Platform,
-  ScrollView,
+  Pressable,
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
-import CustomButton from "@/components/CustomButton";
-import GlassSurface from "@/components/GlassSurface";
-import RideRouteMap from "@/components/RideRouteMap";
-import { RIDEY_COLORS } from "@/constants/theme";
+import { RideyBuddy } from "@/components/brand/RideyBuddy";
+import MapSheet, { type SheetSnap } from "@/components/MapSheet";
+import RateDriver from "@/components/RateDriver";
+import { FareExplainer, LostItemHelper, SafetyCheckIn } from "@/components/RiderTripExtras";
+import { ReportProblem, TripHelper } from "@/components/TripHelp";
+import TripMap, { type TripPhase } from "@/components/TripMap";
+import { Button, FONT, usePalette, type Palette } from "@/components/ui/RideyUI";
+import VoiceButton, { type VoiceAction, type VoiceResult } from "@/components/VoiceButton";
+import { formatMoney, shortPlace } from "@/lib/copilot";
 import { authenticatedFetchAPI } from "@/lib/fetch";
+import { inAppNavigationAvailable } from "@/lib/in-app-navigation";
+import {
+  TRIP_STEPS,
+  driverHeadline,
+  driverNextAction,
+  formatCountdown,
+  isLive,
+  pollInterval,
+  preferenceLabels,
+  riderHeadline,
+  searchSecondsLeft,
+  tripStep,
+  type RidePreferencesData,
+} from "@/lib/ride-flow";
+import { formatLeg, navigationLinks, type LegStats } from "@/lib/routes";
+import { describeWhen } from "@/lib/schedule";
+import { cleanStops, nextTarget, type Stop } from "@/lib/stops";
 
 type RideData = {
   ride_id: number;
   origin_address: string;
   destination_address: string;
-  origin_latitude: number;
-  origin_longitude: number;
-  destination_latitude: number;
-  destination_longitude: number;
+  origin_latitude: number | string;
+  origin_longitude: number | string;
+  destination_latitude: number | string;
+  destination_longitude: number | string;
   ride_time: number;
   fare_price: string | number;
   requested_at?: string;
@@ -41,54 +75,50 @@ type RideData = {
   settlement_method: string | null;
   settlement_status: string;
   user_id: string;
-  ride_preferences?: { vehicleType?: "car" | "bike" | "keke" } | null;
+  rider_first_name?: string | null;
+  ride_preferences?: RidePreferencesData;
+  started_at?: string | null;
+  stops?: Stop[] | null;
+  /** Stops the driver has finished. */
+  current_stop?: number | null;
+  scheduled_for?: string | null;
+  schedule_id?: number | null;
   driver?: {
     first_name: string;
     last_name: string;
+    rating?: number | string | null;
     vehicle_make?: string;
     vehicle_model?: string;
     vehicle_color?: string;
     license_plate?: string;
-    latitude?: number;
-    longitude?: number;
+    latitude?: number | string | null;
+    longitude?: number | string | null;
+    heading?: number | string | null;
   } | null;
 };
-const titles: Record<string, string> = {
-  searching: "Finding your driver",
-  accepted: "Driver accepted",
-  driver_arriving: "Driver has arrived",
-  in_progress: "Enjoy your ride",
-  completed: "Ride complete",
-  cancelled: "Ride cancelled",
-  expired: "No driver accepted in time",
-};
-
-function money(amount: number, currency: string) {
-  try {
-    return new Intl.NumberFormat(undefined, {
-      style: "currency",
-      currency,
-      maximumFractionDigits: 2,
-    }).format(amount);
-  } catch {
-    return `${currency} ${amount.toFixed(2)}`;
-  }
-}
 
 export default function RideStatus() {
   const { getToken } = useAuth();
+  const palette = usePalette();
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const params = useLocalSearchParams<{ rideId?: string; mode?: string }>();
   const rideId = String(params.rideId ?? "");
   const mode = params.mode === "driver" ? "driver" : "rider";
-  const { colorScheme } = useColorScheme();
-  const dark = colorScheme === "dark";
-  const text = dark ? "#F5F7F5" : "#151914";
-  const muted = dark ? "#A7ADA8" : "#555E57";
   const [ride, setRide] = useState<RideData | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [searchSecondsLeft, setSearchSecondsLeft] = useState(300);
+  const [notice, setNotice] = useState("");
+  const [secondsLeft, setSecondsLeft] = useState(300);
+  const [sheetHeight, setSheetHeight] = useState(Math.round(height * 0.5));
+  const [leg, setLeg] = useState<LegStats | null>(null);
+  const [myFix, setMyFix] = useState<{
+    latitude: number;
+    longitude: number;
+    heading: number | null;
+  } | null>(null);
+  const lastStatus = useRef<string | null>(null);
 
   const refresh = useCallback(async () => {
     if (!rideId) return;
@@ -96,52 +126,67 @@ export default function RideStatus() {
       const result = await authenticatedFetchAPI(`/(api)/ride/${rideId}`, getToken, {
         method: "GET",
       });
-      setRide(result.data);
+      const next = result.data as RideData;
+      // The assigned driver handed the ride back: tell the rider we're searching again.
+      if (
+        mode === "rider" &&
+        next.status === "searching" &&
+        (lastStatus.current === "accepted" || lastStatus.current === "driver_arriving")
+      ) {
+        setNotice("Your driver couldn't make it. We're finding you another one.");
+      }
+      lastStatus.current = next.status;
+      setRide(next);
       setError("");
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not load ride status.");
+      setError(caught instanceof Error ? caught.message : "Could not load this ride.");
     } finally {
       setLoading(false);
     }
-  }, [getToken, rideId]);
+  }, [getToken, mode, rideId]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  const status = ride?.status ?? "";
+  const settlement = ride?.settlement_status ?? "";
   useEffect(() => {
-    if (!ride || ["completed", "cancelled"].includes(ride.status)) return;
-    const timer = setInterval(() => {
-      void refresh();
-    }, 4000);
+    const every = pollInterval(status, settlement);
+    if (!every) return;
+    const timer = setInterval(() => void refresh(), every);
     return () => clearInterval(timer);
-  }, [ride, refresh]);
+  }, [refresh, settlement, status]);
 
   useEffect(() => {
-    if (ride?.status !== "searching") return;
-    const updateCountdown = () => {
-      const requestedAt = ride.requested_at ? Date.parse(ride.requested_at) : NaN;
-      if (!Number.isFinite(requestedAt)) return;
-      setSearchSecondsLeft(Math.max(0, 300 - Math.floor((Date.now() - requestedAt) / 1000)));
-    };
-    updateCountdown();
-    const timer = setInterval(updateCountdown, 1000);
+    if (status !== "searching") return;
+    const tick = () => setSecondsLeft(searchSecondsLeft(ride?.requested_at));
+    tick();
+    const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
-  }, [ride?.requested_at, ride?.status]);
+  }, [ride?.requested_at, status]);
 
+  // The driver's phone shares its position with the rider during the trip.
   const liveRideId = ride?.ride_id;
-  const liveRideStatus = ride?.status;
   useEffect(() => {
     if (
       mode !== "driver" ||
       !liveRideId ||
-      !liveRideStatus ||
-      !["accepted", "driver_arriving", "in_progress"].includes(liveRideStatus)
+      !["accepted", "driver_arriving", "in_progress"].includes(status)
     )
       return;
     let active = true;
     let subscription: Location.LocationSubscription | null = null;
-    const publishLocation = (position: Location.LocationObject) =>
-      authenticatedFetchAPI("/(api)/driver/location", getToken, {
+    let heartbeat: ReturnType<typeof setInterval> | null = null;
+    let last: Location.LocationObject | null = null;
+    const publish = (position: Location.LocationObject) => {
+      last = position;
+      setMyFix({
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+        heading: position.coords.heading,
+      });
+      return authenticatedFetchAPI("/(api)/driver/location", getToken, {
         method: "PATCH",
         body: JSON.stringify({
           latitude: position.coords.latitude,
@@ -149,683 +194,1103 @@ export default function RideStatus() {
           heading: position.coords.heading,
         }),
       }).catch(() => undefined);
-    const startTracking = async () => {
+    };
+    (async () => {
       const permission = await Location.requestForegroundPermissionsAsync();
       if (!active || permission.status !== "granted") return;
       try {
-        const current = await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.Balanced,
-        });
-        if (!active) return;
-        await publishLocation(current);
-        subscription = await Location.watchPositionAsync(
-          { accuracy: Location.Accuracy.Balanced, timeInterval: 8000, distanceInterval: 20 },
-          (position) => void publishLocation(position),
+        await publish(
+          await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
         );
+        if (!active) return;
+        subscription = await Location.watchPositionAsync(
+          { accuracy: Location.Accuracy.High, timeInterval: 5000, distanceInterval: 15 },
+          (position) => void publish(position),
+        );
+        // A parked car produces no movement updates; keep the rider's map fresh anyway.
+        heartbeat = setInterval(() => last && void publish(last), 25_000);
       } catch {
-        // A temporary location failure should not block the driver from updating trip status.
+        /* A location hiccup must not block trip updates. */
       }
-    };
-    void startTracking();
+    })();
     return () => {
       active = false;
       subscription?.remove();
+      if (heartbeat) clearInterval(heartbeat);
     };
-  }, [getToken, liveRideId, liveRideStatus, mode]);
+  }, [getToken, liveRideId, mode, status]);
 
-  const changeStatus = async (status: string) => {
+  const run = async (task: () => Promise<unknown>, fallback: string) => {
     if (busy) return;
     setBusy(true);
     setError("");
     try {
-      await authenticatedFetchAPI(`/(api)/ride/${rideId}/status`, getToken, {
-        method: "PATCH",
-        body: JSON.stringify({ status }),
-      });
+      await task();
       await refresh();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Ride update failed.");
+      setError(caught instanceof Error ? caught.message : fallback);
     } finally {
       setBusy(false);
     }
   };
 
-  const settlement = async (action: string, method?: "cash" | "mobile_money") => {
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      await authenticatedFetchAPI(`/(api)/ride/${rideId}/settlement`, getToken, {
-        method: "POST",
-        body: JSON.stringify({ action, method }),
-      });
-      await refresh();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not update payment confirmation.");
-    } finally {
-      setBusy(false);
-    }
+  const changeStatus = (next: string, reason?: string) =>
+    run(
+      () =>
+        authenticatedFetchAPI(`/(api)/ride/${rideId}/status`, getToken, {
+          method: "PATCH",
+          body: JSON.stringify({ status: next, reason }),
+        }),
+      "Could not update the ride.",
+    );
+
+  const settle = (action: string, method?: "cash" | "mobile_money") =>
+    run(
+      () =>
+        authenticatedFetchAPI(`/(api)/ride/${rideId}/settlement`, getToken, {
+          method: "POST",
+          body: JSON.stringify({ action, method }),
+        }),
+      "Could not update the payment.",
+    );
+
+  const confirmCancel = () =>
+    Alert.alert(
+      status === "scheduled"
+        ? "Cancel this booking?"
+        : status === "searching"
+          ? "Cancel this request?"
+          : "Cancel your ride?",
+      status === "scheduled"
+        ? ride?.schedule_id
+          ? "Only this trip is cancelled. Your repeat ride stays on."
+          : "Nothing has been charged."
+        : status === "searching"
+          ? "Drivers will stop seeing your request."
+          : "Your driver is already on the way.",
+      [
+        { text: "Keep ride", style: "cancel" },
+        {
+          text: "Cancel ride",
+          style: "destructive",
+          onPress: () => void changeStatus("cancelled", "Cancelled by rider"),
+        },
+      ],
+    );
+
+  const confirmRelease = () =>
+    Alert.alert("Can't make this pickup?", "The ride goes back to other nearby drivers.", [
+      { text: "Keep ride", style: "cancel" },
+      {
+        text: "Hand it back",
+        style: "destructive",
+        onPress: () => void changeStatus("released", "Driver could not make the pickup"),
+      },
+    ]);
+
+  const confirmStopRepeat = () =>
+    Alert.alert("Stop this repeat ride?", "Upcoming trips from it will be cancelled.", [
+      { text: "Keep it", style: "cancel" },
+      {
+        text: "Stop repeating",
+        style: "destructive",
+        onPress: () =>
+          void run(
+            () =>
+              authenticatedFetchAPI(
+                `/(api)/ride/upcoming?schedule=${ride?.schedule_id}`,
+                getToken,
+                { method: "DELETE" },
+              ),
+            "Couldn't stop the repeat ride.",
+          ),
+      },
+    ]);
+
+  /** Driver finished a stop on a multi-stop trip. */
+  const finishStop = (stopNumber: number) =>
+    run(
+      () =>
+        authenticatedFetchAPI(`/(api)/ride/${rideId}/stop`, getToken, {
+          method: "POST",
+          body: JSON.stringify({ done: stopNumber }),
+        }),
+      "Couldn't update the stop.",
+    );
+
+  const confirmComplete = (next: string, label: string) => {
+    if (next !== "completed") return void changeStatus(next);
+    Alert.alert("Complete this trip?", "Only do this once the rider has been dropped off.", [
+      { text: "Not yet", style: "cancel" },
+      { text: label, onPress: () => void changeStatus(next) },
+    ]);
   };
 
+  const vehicle = ride?.ride_preferences?.vehicleType ?? "car";
+
+  /** Hands off to a navigation app for turn-by-turn directions to the next stop. */
   const openNavigation = async () => {
     if (!ride) return;
-    const isHeadingToPickup = mode === "driver" && ride.status === "accepted";
-    const latitude = isHeadingToPickup ? ride.origin_latitude : ride.destination_latitude;
-    const longitude = isHeadingToPickup ? ride.origin_longitude : ride.destination_longitude;
-    const label = encodeURIComponent(
-      isHeadingToPickup ? ride.origin_address : ride.destination_address,
-    );
-    const url =
-      Platform.OS === "ios"
-        ? `https://maps.apple.com/?daddr=${latitude},${longitude}&q=${label}`
-        : `geo:${latitude},${longitude}?q=${latitude},${longitude}(${label})`;
-    try {
-      await Linking.openURL(url);
-    } catch {
-      Alert.alert(
-        "Navigation unavailable",
-        `Open your navigation app and enter ${isHeadingToPickup ? ride.origin_address : ride.destination_address}.`,
-      );
+    const toPickup = status === "accepted" || status === "driver_arriving";
+    // During the trip: the next stop, then the drop-off.
+    const next = nextTarget(cleanStops(ride.stops), Number(ride.current_stop) || 0, {
+      address: ride.destination_address,
+      latitude: Number(ride.destination_latitude),
+      longitude: Number(ride.destination_longitude),
+    });
+    const target = toPickup
+      ? { latitude: Number(ride.origin_latitude), longitude: Number(ride.origin_longitude) }
+      : next.point;
+    const targetName = shortPlace(toPickup ? ride.origin_address : next.address);
+    // Turn-by-turn inside Ridey when this build has it; otherwise hand off to a maps app.
+    if (inAppNavigationAvailable) {
+      router.push({
+        pathname: "/(root)/navigate",
+        params: {
+          latitude: String(target.latitude),
+          longitude: String(target.longitude),
+          label: targetName,
+          stop: toPickup ? "pickup" : "dropoff",
+        },
+      });
+      return;
     }
+    const links = navigationLinks(Platform.OS, target, vehicle);
+    const tryOpen = async (urls: string[]) => {
+      for (const url of urls) {
+        try {
+          await Linking.openURL(url);
+          return;
+        } catch {
+          /* That app isn't installed; try the next link. */
+        }
+      }
+      Alert.alert("Couldn't open navigation", `Search for ${targetName} in your maps app.`);
+    };
+    const { apple, waze } = links;
+    if (!apple || !waze) return void tryOpen([...links.google, links.fallback]);
+    Alert.alert("Navigate with", undefined, [
+      { text: "Google Maps", onPress: () => void tryOpen(links.google) },
+      { text: "Apple Maps", onPress: () => void tryOpen([apple, links.fallback]) },
+      { text: "Waze", onPress: () => void tryOpen([waze, links.fallback]) },
+      { text: "Cancel", style: "cancel" },
+    ]);
   };
 
-  const cardBg = dark ? "#141916" : "#FFFFFF";
-  const driverAction = useMemo(
-    () =>
-      (
-        ({
-          accepted: ["Mark arrived", "driver_arriving"],
-          driver_arriving: ["Start trip", "in_progress"],
-          in_progress: ["Complete ride", "completed"],
-        }) as Record<string, [string, string]>
-      )[ride?.status ?? ""],
-    [ride?.status],
-  );
+  // Return to the screen already underneath instead of stacking a second copy of it.
+  const leave = () =>
+    router.dismissTo(mode === "driver" ? "/(root)/driver-dashboard" : "/(root)/(tabs)/home");
 
   if (loading && !ride)
     return (
-      <SafeAreaView
-        style={{
-          flex: 1,
-          backgroundColor: dark ? "#080B0A" : RIDEY_COLORS.light.background,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <ActivityIndicator color={RIDEY_COLORS.accent} />
-        <Text style={{ color: muted, marginTop: 10 }}>Loading ride…</Text>
+      <View style={[styles.center, { backgroundColor: palette.canvas }]}>
+        <ActivityIndicator color={palette.brand} />
+      </View>
+    );
+
+  if (!ride)
+    return (
+      <SafeAreaView style={[styles.center, { backgroundColor: palette.canvas, padding: 32 }]}>
+        <Text style={[styles.emptyTitle, { color: palette.text }]}>
+          {error || "This ride couldn't be found."}
+        </Text>
+        <Button label="Try again" onPress={() => void refresh()} style={{ marginTop: 16 }} />
+        <Button label="Go back" variant="ghost" onPress={leave} style={{ marginTop: 6 }} />
       </SafeAreaView>
     );
 
+  const headline = mode === "driver" ? driverHeadline(status) : riderHeadline(status);
+  if (status === "scheduled" && ride.scheduled_for)
+    headline.body = `Pickup ${describeWhen(new Date(ride.scheduled_for))}. ${headline.body}`;
+  const step = tripStep(status);
+  const stops = cleanStops(ride.stops);
+  const target = nextTarget(stops, Number(ride.current_stop) || 0, {
+    address: ride.destination_address,
+    latitude: Number(ride.destination_latitude),
+    longitude: Number(ride.destination_longitude),
+  });
+  // On the trip, a stop that isn't done yet comes before completing.
+  const pendingStop = status === "in_progress" ? target.stopNumber : null;
+  const fare = formatMoney(Number(ride.fare_price), ride.currency_code);
+  const ended = status === "cancelled" || status === "expired";
+  const driverAction = mode === "driver" ? driverNextAction(status) : null;
+  const preferences = preferenceLabels(ride.ride_preferences ?? null);
+  const pickup = {
+    latitude: Number(ride.origin_latitude),
+    longitude: Number(ride.origin_longitude),
+  };
+  const dropoff = {
+    latitude: Number(ride.destination_latitude),
+    longitude: Number(ride.destination_longitude),
+  };
+  const serverDriver =
+    ride.driver?.latitude != null && ride.driver?.longitude != null
+      ? { latitude: Number(ride.driver.latitude), longitude: Number(ride.driver.longitude) }
+      : null;
+  // The driver's own phone knows where it is sooner than the server copy.
+  const driverPoint = mode === "driver" ? (myFix ?? serverDriver) : serverDriver;
+  // Driver handed the ride back: nothing more for them to do on this trip.
+  const driverDone = mode === "driver" && (ended || status === "searching");
+  const phase: TripPhase =
+    status === "accepted" || status === "driver_arriving"
+      ? "toPickup"
+      : status === "in_progress"
+        ? "trip"
+        : "overview";
+  const showLeg = leg && (status === "accepted" || status === "in_progress");
+  const legText = showLeg
+    ? status === "accepted"
+      ? mode === "rider"
+        ? `Arriving in ${formatLeg(leg)}`
+        : `${formatLeg(leg)} to pickup`
+      : `${formatLeg(leg)} to ${pendingStop ? `stop ${pendingStop}` : "drop-off"}`
+    : "";
+  const canNavigate = mode === "driver" && (status === "accepted" || status === "in_progress");
+  const etaMinutes = showLeg ? Math.max(1, Math.round(leg.seconds / 60)) : null;
+  const tripFacts = {
+    status,
+    pickup: ride.origin_address,
+    dropoff: ride.destination_address,
+    driverName: ride.driver?.first_name ?? null,
+    vehicle:
+      [ride.driver?.vehicle_color, ride.driver?.vehicle_make, ride.driver?.vehicle_model]
+        .filter(Boolean)
+        .join(" ") || null,
+    plate: ride.driver?.license_plate ?? null,
+    etaMinutes,
+    driverPoint,
+  };
+  const voiceAction: Record<string, VoiceAction> = {
+    driver_arriving: "arrived",
+    in_progress: "start_trip",
+    completed: "complete_trip",
+  };
+  const voiceAllowed: VoiceAction[] = [
+    ...(driverAction ? [voiceAction[driverAction.next]] : []),
+    ...(canNavigate ? (["navigate"] as const) : []),
+  ].filter(Boolean);
+  const onVoice = (result: VoiceResult) => {
+    if (result.action === "navigate" && canNavigate) void openNavigation();
+    else if (driverAction && result.action === voiceAction[driverAction.next])
+      confirmComplete(driverAction.next, driverAction.label);
+  };
+  const sheetSnap: SheetSnap =
+    status === "completed" || ended || driverDone ? "expanded" : "middle";
+
+  const header = (
+    <View style={styles.header}>
+      <View style={styles.headRow}>
+        {ended ? (
+          <View style={[styles.endIcon, { backgroundColor: palette.raised }]}>
+            <CircleSlash size={22} color={palette.muted} />
+          </View>
+        ) : null}
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.title, { color: palette.text }]}>{headline.title}</Text>
+          {legText ? (
+            <Text style={[styles.eta, { color: palette.brandText }]}>{legText}</Text>
+          ) : headline.body ? (
+            <Text style={[styles.body, { color: palette.muted }]}>{headline.body}</Text>
+          ) : null}
+        </View>
+        {status === "searching" && mode === "rider" ? (
+          <View style={[styles.pill, { backgroundColor: palette.raised }]}>
+            <Clock3 size={13} color={palette.muted} strokeWidth={2.4} />
+            <Text style={[styles.pillText, { color: palette.text }]}>
+              {formatCountdown(secondsLeft)}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+      {step >= 0 && !driverDone ? <Progress step={step} palette={palette} /> : null}
+      {pendingStop ? (
+        <Text style={[styles.body, { color: palette.text, marginTop: 8 }]}>
+          Next: stop {pendingStop} of {stops.length}, {shortPlace(target.address)}
+        </Text>
+      ) : null}
+      {driverAction || canNavigate ? (
+        <View style={styles.headerActions}>
+          {canNavigate ? (
+            <Button
+              label="Navigate"
+              icon={Navigation2}
+              variant="secondary"
+              size="lg"
+              onPress={() => void openNavigation()}
+              style={{ flex: 1 }}
+            />
+          ) : null}
+          {pendingStop && mode === "driver" ? (
+            <Button
+              label={`Done at stop ${pendingStop}`}
+              size="lg"
+              loading={busy}
+              onPress={() => void finishStop(pendingStop)}
+              style={{ flex: canNavigate ? 1.4 : 1 }}
+            />
+          ) : driverAction ? (
+            <Button
+              label={driverAction.label}
+              size="lg"
+              loading={busy}
+              onPress={() => confirmComplete(driverAction.next, driverAction.label)}
+              style={{ flex: canNavigate ? 1.4 : 1 }}
+            />
+          ) : null}
+        </View>
+      ) : null}
+      {mode === "driver" && voiceAllowed.length ? (
+        <View style={{ marginTop: 10 }}>
+          <VoiceButton
+            getToken={getToken}
+            allowed={voiceAllowed}
+            context={{ screen: "trip", status }}
+            onResult={onVoice}
+            hint={
+              driverAction
+                ? `Say “${driverAction.label.toLowerCase()}”${canNavigate ? " or “navigate”" : ""}`
+                : undefined
+            }
+          />
+        </View>
+      ) : null}
+    </View>
+  );
+
   return (
-    <SafeAreaView
-      style={{ flex: 1, backgroundColor: dark ? "#080B0A" : RIDEY_COLORS.light.background }}
-      edges={["top"]}
-    >
-      <ScrollView contentContainerStyle={styles.content}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: palette.canvas }}>
+      <TripMap
+        pickup={pickup}
+        dropoff={pendingStop ? target.point : dropoff}
+        driver={driverPoint}
+        driverHeading={
+          mode === "driver" ? (myFix?.heading ?? null) : Number(ride.driver?.heading ?? NaN)
+        }
+        phase={phase}
+        vehicle={vehicle}
+        driverLabel={mode === "driver" ? "You" : "Your driver"}
+        topInset={insets.top + 64}
+        bottomInset={sheetHeight}
+        onLeg={setLeg}
+      />
+
+      <View style={[styles.top, { top: insets.top + 8 }]} pointerEvents="box-none">
         <Pressable
-          onPress={() =>
-            router.replace(mode === "driver" ? "/(root)/driver-dashboard" : "/(root)/(tabs)/rides")
-          }
-          style={styles.back}
+          accessibilityRole="button"
+          accessibilityLabel={mode === "driver" ? "Back to driver home" : "Back to home"}
+          onPress={leave}
+          style={({ pressed }) => [
+            styles.round,
+            { backgroundColor: palette.card, opacity: pressed ? 0.8 : 1 },
+          ]}
         >
-          <Ionicons name="arrow-back" size={19} color={text} />
-          <Text style={[styles.backText, { color: text }]}>
-            {mode === "driver" ? "Driver dashboard" : "Your rides"}
-          </Text>
+          <ArrowLeft size={20} color={palette.text} />
         </Pressable>
-        {ride ? (
-          <>
-            <Text style={[styles.eyebrow, { color: RIDEY_COLORS.accent }]}>
-              {mode === "driver" ? "DRIVER TRIP" : "RIDE TRACKING"}
-            </Text>
-            <Text style={[styles.title, { color: text }]}>
-              {titles[ride.status] ?? ride.status}
-            </Text>
-            <Text style={[styles.subtitle, { color: muted }]}>
-              {ride.status === "searching"
-                ? "Nearby approved drivers can see and accept your request."
-                : ride.status === "expired"
-                  ? "This request timed out before a driver accepted it. No ride was booked and no payment was collected."
-                  : ride.status === "completed"
-                    ? `Pay ${money(Number(ride.fare_price), ride.currency_code)} to your driver, then confirm it here.`
-                    : "Ride details update automatically while the trip is active."}
-            </Text>
-            <GlassSurface dark={dark} style={[styles.card, { backgroundColor: cardBg }]}>
-              <View style={styles.statusLine}>
-                <View
-                  style={[
-                    styles.statusDot,
-                    {
-                      backgroundColor:
-                        ride.status === "completed" ? RIDEY_COLORS.success : RIDEY_COLORS.accent,
-                    },
-                  ]}
+      </View>
+
+      {mode === "rider" ? (
+        <View style={[styles.checkInWrap, { top: insets.top + 64 }]} pointerEvents="box-none">
+          <SafetyCheckIn
+            rideId={ride.ride_id}
+            active={status === "in_progress"}
+            driverPoint={serverDriver}
+            destination={dropoff}
+            startedAt={ride.started_at}
+            expectedMinutes={Number(ride.ride_time) || null}
+            trip={tripFacts}
+            getToken={getToken}
+          />
+        </View>
+      ) : null}
+
+      <MapSheet
+        header={header}
+        snap={sheetSnap}
+        onVisibleHeightChange={setSheetHeight}
+        backgroundColor={palette.card}
+        borderColor={palette.border}
+        handleColor={palette.strongBorder}
+      >
+        <View style={styles.sheetContent}>
+          {notice && status === "searching" ? (
+            <Banner tone="warning" text={notice} palette={palette} />
+          ) : null}
+
+          {status === "searching" && mode === "rider" ? <Searching palette={palette} /> : null}
+
+          {/* Who you're riding with */}
+          {mode === "rider" && ride.driver && isLive(status) ? (
+            <DriverCard driver={ride.driver} palette={palette} />
+          ) : null}
+          {mode === "rider" && isLive(status) && status !== "searching" ? (
+            <TripHelper
+              rideId={ride.ride_id}
+              trip={tripFacts}
+              getToken={getToken}
+              palette={palette}
+            />
+          ) : null}
+          {mode === "rider" && status === "completed" && ride.driver ? (
+            <RateDriver
+              rideId={ride.ride_id}
+              driverName={ride.driver.first_name || "your driver"}
+              getToken={getToken}
+              palette={palette}
+            />
+          ) : null}
+          {mode === "rider" && status === "completed" ? (
+            <View style={styles.extras}>
+              <FareExplainer rideId={ride.ride_id} getToken={getToken} palette={palette} />
+              {ride.driver ? (
+                <LostItemHelper
+                  rideId={ride.ride_id}
+                  driverName={ride.driver.first_name || "your driver"}
+                  getToken={getToken}
+                  palette={palette}
                 />
-                <Text style={[styles.statusText, { color: text }]}>
-                  {titles[ride.status] ?? ride.status}
-                </Text>
-                <Text style={[styles.rideCode, { color: muted }]}>RIDE #{ride.ride_id}</Text>
-              </View>
-              {mode === "rider" ? (
-                <View
-                  style={[
-                    styles.vehicleChip,
-                    { backgroundColor: dark ? "rgba(50,168,117,0.12)" : "#E6F2EA" },
-                  ]}
-                >
-                  <Ionicons
-                    name={
-                      ride.ride_preferences?.vehicleType === "bike"
-                        ? "bicycle-outline"
-                        : ride.ride_preferences?.vehicleType === "keke"
-                          ? "bus-outline"
-                          : "car-sport-outline"
-                    }
-                    size={15}
-                    color={dark ? RIDEY_COLORS.accent : "#145A3E"}
-                  />
-                  <Text style={[styles.vehicleChipText, { color: text }]}>
-                    {(ride.ride_preferences?.vehicleType ?? "car").toUpperCase()}
-                  </Text>
-                </View>
               ) : null}
-              <RoutePoint
-                icon="radio-button-on-outline"
-                label="PICKUP"
-                value={ride.origin_address}
-                text={text}
-                muted={muted}
-              />
-              <RoutePoint
-                icon="location-outline"
-                label="DESTINATION"
-                value={ride.destination_address}
-                text={text}
-                muted={muted}
-              />
-              <View
-                style={[
-                  styles.fareBox,
-                  { backgroundColor: dark ? "rgba(255,255,255,0.045)" : "#F5F5F1" },
-                ]}
-              >
-                <View>
-                  <Text style={[styles.eyebrow, { color: muted }]}>
-                    {ride.status === "searching" ? "FARE QUOTE" : "AGREED FARE"}
-                  </Text>
-                  <Text style={[styles.fare, { color: text }]}>
-                    {money(Number(ride.fare_price), ride.currency_code)}
-                  </Text>
-                </View>
-                <Text style={[styles.duration, { color: muted }]}>~{ride.ride_time} min</Text>
+            </View>
+          ) : null}
+          {mode === "driver" && !driverDone ? (
+            <RiderCard
+              name={ride.rider_first_name || "Rider"}
+              preferences={preferences}
+              pickupNote={ride.ride_preferences?.pickupNote}
+              palette={palette}
+            />
+          ) : null}
+
+          {/* Trip */}
+          <View style={[styles.card, { borderColor: palette.border }]}>
+            <RouteLines
+              from={ride.origin_address}
+              to={ride.destination_address}
+              stops={stops}
+              done={Number(ride.current_stop) || 0}
+              palette={palette}
+            />
+            <View style={[styles.fareRow, { borderTopColor: palette.border }]}>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.fareLabel, { color: palette.muted }]}>
+                  {mode === "driver" ? "Trip fare" : "Fare"} · cash or MoMo
+                </Text>
+                <Text style={[styles.fare, { color: palette.text }]}>{fare}</Text>
               </View>
-            </GlassSurface>
-
-            {ride.status === "searching" && mode === "rider" ? (
-              <SearchRadar dark={dark} secondsLeft={searchSecondsLeft} />
+              <Text style={[styles.meta, { color: palette.muted }]}>~{ride.ride_time} min</Text>
+            </View>
+            {mode === "rider" && preferences.length ? (
+              <View style={styles.chips}>
+                {preferences.map((label) => (
+                  <Chip key={label} label={label} palette={palette} />
+                ))}
+              </View>
             ) : null}
+          </View>
 
-            {ride.status !== "cancelled" ? (
-              <RideRouteMap
-                pickup={{
-                  latitude: Number(ride.origin_latitude),
-                  longitude: Number(ride.origin_longitude),
-                }}
-                destination={{
-                  latitude: Number(ride.destination_latitude),
-                  longitude: Number(ride.destination_longitude),
-                }}
-                driver={
-                  ride.driver?.latitude != null && ride.driver.longitude != null
-                    ? {
-                        latitude: Number(ride.driver.latitude),
-                        longitude: Number(ride.driver.longitude),
-                      }
-                    : null
-                }
-                focus={mode === "driver" && ride.status === "accepted" ? "pickup" : "destination"}
-              />
-            ) : null}
+          {status === "completed" ? (
+            <Settlement
+              mode={mode}
+              ride={ride}
+              fare={fare}
+              busy={busy}
+              palette={palette}
+              onSettle={(action, method) => void settle(action, method)}
+            />
+          ) : null}
 
-            {ride.driver ? (
-              <GlassSurface dark={dark} style={[styles.driverCard, { backgroundColor: cardBg }]}>
-                <View style={styles.driverIcon}>
-                  <Ionicons name="car-sport-outline" size={23} color="#171819" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.driverName, { color: text }]}>
-                    {ride.driver.first_name} {ride.driver.last_name}
-                  </Text>
-                  <Text style={[styles.driverMeta, { color: muted }]}>
-                    {[
-                      ride.driver.vehicle_color,
-                      ride.driver.vehicle_make,
-                      ride.driver.vehicle_model,
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                    {ride.driver.license_plate ? ` · ${ride.driver.license_plate}` : ""}
-                  </Text>
-                </View>
-                <Pressable onPress={() => void openNavigation()} style={styles.navButton}>
-                  <Ionicons name="navigate" size={17} color="#171819" />
-                </Pressable>
-              </GlassSurface>
-            ) : null}
+          {error ? <Banner tone="danger" text={error} palette={palette} /> : null}
 
-            {ride.status === "searching" && mode === "rider" ? (
-              <CustomButton
-                title="Cancel request"
-                bgVariant="outline"
-                onPress={() => void changeStatus("cancelled")}
+          {/* Other actions */}
+          <View style={{ gap: 10, marginTop: 18 }}>
+            {mode === "driver" && (status === "accepted" || status === "driver_arriving") ? (
+              <Button
+                label="Can't make it"
+                variant="ghost"
                 disabled={busy}
-                className="mt-4"
+                onPress={confirmRelease}
               />
             ) : null}
-            {ride.status === "expired" && mode === "rider" ? (
-              <CustomButton
-                title="Request another ride"
+            {mode === "rider" &&
+            ["scheduled", "searching", "accepted", "driver_arriving"].includes(status) ? (
+              <Button
+                label={
+                  status === "scheduled"
+                    ? "Cancel this booking"
+                    : status === "searching"
+                      ? "Cancel request"
+                      : "Cancel ride"
+                }
+                variant="dangerSoft"
+                disabled={busy}
+                onPress={confirmCancel}
+              />
+            ) : null}
+            {mode === "rider" && ride.schedule_id && status === "scheduled" ? (
+              <Button
+                label="Stop repeating"
+                variant="ghost"
+                disabled={busy}
+                onPress={confirmStopRepeat}
+              />
+            ) : null}
+            {mode === "rider" && (ended || status === "completed") ? (
+              <Button
+                label={ended ? "Try again" : "Book another ride"}
+                size="lg"
+                variant={status === "completed" ? "secondary" : "primary"}
                 onPress={() => router.replace("/(root)/find-ride")}
-                className="mt-4"
               />
             ) : null}
-            {mode === "driver" && driverAction ? (
-              <>
-                <Pressable
-                  onPress={() => void openNavigation()}
-                  style={[styles.navigationLink, { backgroundColor: dark ? "#20251F" : "#FFFFFF" }]}
-                >
-                  <Ionicons name="map-outline" size={17} color={text} />
-                  <Text style={[styles.navigationText, { color: text }]}>
-                    {Platform.OS === "ios" ? "Open route in Apple Maps" : "Open route in Maps"}
-                  </Text>
-                  <Ionicons name="open-outline" size={14} color={muted} />
-                </Pressable>
-                <CustomButton
-                  title={busy ? "Updating…" : driverAction[0]}
-                  onPress={() => void changeStatus(driverAction[1])}
-                  disabled={busy}
-                  className="mt-4"
-                />
-              </>
+            {driverDone || (mode === "driver" && status === "completed") ? (
+              <Button
+                label="Back to requests"
+                size="lg"
+                variant={status === "completed" ? "secondary" : "primary"}
+                onPress={leave}
+              />
             ) : null}
+          </View>
 
-            {ride.status === "completed" ? (
-              <GlassSurface dark={dark} style={[styles.card, { backgroundColor: cardBg }]}>
-                <Text style={[styles.cardTitle, { color: text }]}>
-                  Settle directly with your driver
-                </Text>
-                <Text style={[styles.driverMeta, { color: muted, marginTop: 5 }]}>
-                  Pay {money(Number(ride.fare_price), ride.currency_code)} in cash or mobile money
-                  after the trip. Ridey does not collect this payment.
-                </Text>
-                {mode === "rider" && ["pending", "disputed"].includes(ride.settlement_status) ? (
-                  <View style={styles.payMethods}>
-                    <Pressable
-                      disabled={busy}
-                      onPress={() => void settlement("report_paid", "cash")}
-                      style={styles.payMethod}
-                    >
-                      <Ionicons name="cash-outline" size={19} color="#171819" />
-                      <Text style={styles.payText}>Paid cash</Text>
-                    </Pressable>
-                    <Pressable
-                      disabled={busy}
-                      onPress={() => void settlement("report_paid", "mobile_money")}
-                      style={styles.payMethod}
-                    >
-                      <Ionicons name="phone-portrait-outline" size={19} color="#171819" />
-                      <Text style={styles.payText}>Paid MoMo</Text>
-                    </Pressable>
-                  </View>
-                ) : null}
-                {mode === "driver" && ride.settlement_status === "rider_reported" ? (
-                  <CustomButton
-                    title={busy ? "Saving…" : "Confirm I received payment"}
-                    onPress={() => void settlement("confirm_paid")}
-                    disabled={busy}
-                    className="mt-4"
-                  />
-                ) : null}
-                {mode === "rider" && ride.settlement_status === "rider_reported" ? (
-                  <Text style={[styles.driverMeta, { color: muted, marginTop: 12 }]}>
-                    Waiting for the driver to confirm receipt of{" "}
-                    {ride.settlement_method === "mobile_money" ? "mobile money" : "cash"}.
-                  </Text>
-                ) : null}
-                {ride.settlement_status === "driver_confirmed" ? (
-                  <View style={styles.confirmed}>
-                    <Ionicons name="checkmark-circle" size={19} color={RIDEY_COLORS.success} />
-                    <Text style={[styles.confirmedText, { color: text }]}>
-                      Payment confirmed by both sides.
-                    </Text>
-                  </View>
-                ) : null}
-                {ride.settlement_status === "disputed" ? (
-                  <Text style={styles.error}>
-                    Payment is disputed. Contact the other party to resolve it.
-                  </Text>
-                ) : null}
-                {ride.settlement_status !== "pending" &&
-                ride.settlement_status !== "not_applicable" &&
-                ride.settlement_status !== "disputed" ? (
-                  <Pressable disabled={busy} onPress={() => void settlement("dispute")}>
-                    <Text style={styles.dispute}>Report a payment issue</Text>
-                  </Pressable>
-                ) : null}
-              </GlassSurface>
-            ) : null}
-          </>
-        ) : (
-          <Text style={[styles.error, { color: text }]}>{error || "Ride not found."}</Text>
-        )}
-        {error && ride ? <Text style={styles.error}>{error}</Text> : null}
-        <Pressable onPress={() => void refresh()} style={styles.refresh}>
-          <Ionicons name="refresh" size={15} color={muted} />
-          <Text style={[styles.refreshText, { color: muted }]}>Refresh ride</Text>
-        </Pressable>
-      </ScrollView>
-    </SafeAreaView>
+          {status !== "searching" && status !== "scheduled" ? (
+            <ReportProblem rideId={ride.ride_id} role={mode} getToken={getToken} />
+          ) : null}
+
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => void refresh()}
+            style={styles.refresh}
+            hitSlop={8}
+          >
+            <RefreshCw size={13} color={palette.faint} />
+            <Text style={[styles.refreshText, { color: palette.faint }]}>
+              Ride #{ride.ride_id} · updates automatically
+            </Text>
+          </Pressable>
+        </View>
+      </MapSheet>
+    </GestureHandlerRootView>
   );
 }
 
-function RoutePoint({
-  icon,
-  label,
-  value,
-  text,
-  muted,
-}: {
-  icon: string;
-  label: string;
-  value: string;
-  text: string;
-  muted: string;
-}) {
+// ---------- Pieces ----------
+
+function Progress({ step, palette }: { step: number; palette: Palette }) {
   return (
-    <View style={styles.routePoint}>
-      <Ionicons name={icon} size={18} color={RIDEY_COLORS.accent} />
-      <View style={{ marginLeft: 11, flex: 1 }}>
-        <Text style={[styles.label, { color: muted }]}>{label}</Text>
-        <Text style={[styles.address, { color: text }]}>{value}</Text>
+    <View style={{ marginTop: 16 }}>
+      <View style={styles.progress}>
+        {TRIP_STEPS.map((label, index) => (
+          <View
+            key={label}
+            style={[
+              styles.progressSegment,
+              { backgroundColor: index <= step ? palette.brand : palette.raised },
+            ]}
+          />
+        ))}
+      </View>
+      <Text style={[styles.progressLabel, { color: palette.muted }]}>
+        {TRIP_STEPS[step]} · step {step + 1} of {TRIP_STEPS.length}
+      </Text>
+    </View>
+  );
+}
+
+function Searching({ palette }: { palette: Palette }) {
+  const pulse = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.timing(pulse, {
+        toValue: 1,
+        duration: 1800,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse]);
+  return (
+    <View style={[styles.searching, { backgroundColor: palette.tone.brand.bg }]}>
+      <View style={styles.pulseWrap}>
+        <Animated.View
+          style={[
+            styles.pulseRing,
+            {
+              borderColor: palette.brand,
+              opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.8, 0] }),
+              transform: [
+                { scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1.8] }) },
+              ],
+            },
+          ]}
+        />
+        <RideyBuddy width={40} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.searchingTitle, { color: palette.text }]}>
+          Looking for a driver near you
+        </Text>
+        <Text style={[styles.searchingText, { color: palette.muted }]}>
+          Hang tight. You'll see your driver here as soon as they accept.
+        </Text>
       </View>
     </View>
   );
 }
 
-function SearchRadar({ dark, secondsLeft }: { dark: boolean; secondsLeft: number }) {
-  const waveOne = useRef(new Animated.Value(0)).current;
-  const waveTwo = useRef(new Animated.Value(0)).current;
-  const waveThree = useRef(new Animated.Value(0)).current;
-  const waves = [waveOne, waveTwo, waveThree];
-  const foreground = dark ? "#F5F7F5" : "#151914";
-  const secondary = dark ? "#A7ADA8" : "#59635C";
-  const radarBg = dark ? "#101512" : "#EAF3ED";
-  const minutes = Math.floor(secondsLeft / 60)
-    .toString()
-    .padStart(2, "0");
-  const seconds = (secondsLeft % 60).toString().padStart(2, "0");
-
-  useEffect(() => {
-    const loops = waves.map((wave, index) => {
-      const animation = Animated.loop(
-        Animated.timing(wave, {
-          toValue: 1,
-          duration: 2400,
-          delay: index * 760,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: true,
-        }),
-      );
-      animation.start();
-      return animation;
-    });
-    return () => loops.forEach((animation) => animation.stop());
-  }, [waveOne, waveTwo, waveThree]);
-
+function DriverCard({
+  driver,
+  palette,
+}: {
+  driver: NonNullable<RideData["driver"]>;
+  palette: Palette;
+}) {
+  const vehicle = [driver.vehicle_color, driver.vehicle_make, driver.vehicle_model]
+    .filter(Boolean)
+    .join(" ");
+  const rating = Number(driver.rating);
   return (
-    <GlassSurface
-      dark={dark}
-      style={[
-        styles.radarCard,
-        {
-          backgroundColor: dark ? "#141916" : "#FFFFFF",
-          borderColor: dark ? "#2C342F" : "#DCE7DF",
-        },
-      ]}
-    >
-      <View style={styles.radarHeader}>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.eyebrow, { color: RIDEY_COLORS.accent }]}>RIDE REQUEST</Text>
-          <Text style={[styles.radarTitle, { color: foreground }]}>Finding nearby drivers</Text>
+    <View style={[styles.person, { backgroundColor: palette.raised }]}>
+      <View style={[styles.avatar, { backgroundColor: palette.brand }]}>
+        <Text style={[styles.avatarText, { color: palette.onBrand }]}>
+          {driver.first_name?.[0]?.toUpperCase() ?? "D"}
+        </Text>
+      </View>
+      <View style={{ flex: 1 }}>
+        <View style={styles.nameRow}>
+          <Text style={[styles.personName, { color: palette.text }]}>{driver.first_name}</Text>
+          {Number.isFinite(rating) && rating > 0 ? (
+            <View style={styles.rating}>
+              <Star size={12} color={palette.tone.warning.fg} fill={palette.tone.warning.fg} />
+              <Text style={[styles.ratingText, { color: palette.text }]}>{rating.toFixed(1)}</Text>
+            </View>
+          ) : null}
         </View>
-        <View style={[styles.countdown, { backgroundColor: dark ? "#20251F" : "#EAF3ED" }]}>
-          <Ionicons name="time-outline" size={14} color={dark ? RIDEY_COLORS.accent : "#167653"} />
-          <Text style={[styles.countdownText, { color: foreground }]}>
-            {minutes}:{seconds}
+        {vehicle ? (
+          <Text style={[styles.personMeta, { color: palette.muted }]} numberOfLines={1}>
+            {vehicle}
+          </Text>
+        ) : null}
+      </View>
+      {driver.license_plate ? (
+        <View
+          style={[
+            styles.plate,
+            { backgroundColor: palette.card, borderColor: palette.strongBorder },
+          ]}
+        >
+          <Text style={[styles.plateText, { color: palette.text }]}>{driver.license_plate}</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function RiderCard({
+  name,
+  preferences,
+  pickupNote,
+  palette,
+}: {
+  name: string;
+  preferences: string[];
+  pickupNote?: string;
+  palette: Palette;
+}) {
+  return (
+    <View style={[styles.personBlock, { backgroundColor: palette.raised }]}>
+      <View style={styles.personRow}>
+        <View style={[styles.avatar, { backgroundColor: palette.tone.brand.bg }]}>
+          <Text style={[styles.avatarText, { color: palette.brandText }]}>
+            {name[0]?.toUpperCase() ?? "R"}
+          </Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.personName, { color: palette.text }]}>{name}</Text>
+          <Text style={[styles.personMeta, { color: palette.muted }]}>
+            {preferences.length || pickupNote ? "Has ride notes" : "No special requests"}
           </Text>
         </View>
       </View>
-      <Text style={[styles.radarCaption, { color: secondary }]}>
-        Your request is visible to approved drivers nearby.
-      </Text>
+      {pickupNote ? (
+        <View style={[styles.pickupNote, { backgroundColor: palette.card }]}>
+          <Text style={[styles.pickupNoteLabel, { color: palette.muted }]}>How to find them</Text>
+          <Text style={[styles.pickupNoteText, { color: palette.text }]}>{pickupNote}</Text>
+        </View>
+      ) : null}
+      {preferences.length ? (
+        <View style={[styles.chips, { marginTop: 12 }]}>
+          {preferences.map((label) => (
+            <Chip key={label} label={label} palette={palette} strong />
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
 
-      <View style={[styles.radarStage, { backgroundColor: radarBg }]}>
-        {waves.map((wave, index) => (
-          <Animated.View
-            key={index}
-            pointerEvents="none"
-            style={[
-              styles.radarWave,
-              {
-                borderColor: dark ? "rgba(53,213,154,0.62)" : "rgba(22,118,83,0.48)",
-                opacity: wave.interpolate({ inputRange: [0, 0.15, 1], outputRange: [0.1, 0.7, 0] }),
-                transform: [
-                  { scale: wave.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1.75] }) },
-                ],
-              },
-            ]}
-          />
-        ))}
-        <View style={[styles.radarCenter, { backgroundColor: RIDEY_COLORS.accent }]}>
-          <Ionicons name="car-sport" size={28} color="#101512" />
-        </View>
-        <View
-          style={[
-            styles.radarDriver,
-            styles.radarDriverTop,
-            { backgroundColor: dark ? "#28312B" : "#FFFFFF" },
-          ]}
-        >
-          <Ionicons name="person" size={14} color={dark ? "#B8C5BC" : "#718078"} />
-        </View>
-        <View
-          style={[
-            styles.radarDriver,
-            styles.radarDriverLeft,
-            { backgroundColor: dark ? "#28312B" : "#FFFFFF" },
-          ]}
-        >
-          <Ionicons name="person" size={14} color={dark ? "#B8C5BC" : "#718078"} />
-        </View>
-        <View
-          style={[
-            styles.radarDriver,
-            styles.radarDriverRight,
-            { backgroundColor: dark ? "#28312B" : "#FFFFFF" },
-          ]}
-        >
-          <Ionicons name="person" size={14} color={dark ? "#B8C5BC" : "#718078"} />
-        </View>
-        <View
-          style={[styles.radarPing, styles.radarPingTop, { backgroundColor: RIDEY_COLORS.accent }]}
-        />
-        <View
-          style={[styles.radarPing, styles.radarPingSide, { backgroundColor: RIDEY_COLORS.accent }]}
-        />
-      </View>
-      <View style={styles.radarFooter}>
-        <View
-          style={[styles.liveDot, { backgroundColor: dark ? RIDEY_COLORS.success : "#16845B" }]}
-        />
-        <Text style={[styles.radarFooterText, { color: secondary }]}>
-          Searching · request active for up to 5 min
+function Settlement({
+  mode,
+  ride,
+  fare,
+  busy,
+  palette,
+  onSettle,
+}: {
+  mode: "rider" | "driver";
+  ride: RideData;
+  fare: string;
+  busy: boolean;
+  palette: Palette;
+  onSettle: (action: string, method?: "cash" | "mobile_money") => void;
+}) {
+  const state = ride.settlement_status;
+  const method = ride.settlement_method === "mobile_money" ? "mobile money" : "cash";
+  if (state === "driver_confirmed")
+    return (
+      <View style={[styles.settled, { backgroundColor: palette.tone.success.bg }]}>
+        <Check size={18} color={palette.tone.success.fg} strokeWidth={2.6} />
+        <Text style={[styles.settledText, { color: palette.tone.success.fg }]}>
+          {fare} paid by {method}. All settled.
         </Text>
       </View>
-    </GlassSurface>
+    );
+
+  return (
+    <View style={[styles.card, { borderColor: palette.border, padding: 16 }]}>
+      <Text style={[styles.cardTitle, { color: palette.text }]}>
+        {mode === "rider" ? `Pay ${fare} to your driver` : `Collect ${fare}`}
+      </Text>
+      {state === "disputed" ? (
+        <View style={styles.inlineNote}>
+          <AlertTriangle size={14} color={palette.tone.danger.fg} />
+          <Text style={[styles.inlineNoteText, { color: palette.tone.danger.fg }]}>
+            Payment was disputed. Sort it out with the other party, then confirm again.
+          </Text>
+        </View>
+      ) : null}
+      {mode === "rider" && state === "rider_reported" ? (
+        <Text style={[styles.cardBody, { color: palette.muted }]}>
+          You said you paid by {method}. Waiting for your driver to confirm.
+        </Text>
+      ) : null}
+      {mode === "driver" && state === "rider_reported" ? (
+        <Text style={[styles.cardBody, { color: palette.muted }]}>
+          The rider says they paid by {method}. Confirm once you have it.
+        </Text>
+      ) : null}
+
+      {(mode === "rider" && (state === "pending" || state === "disputed")) || mode === "driver" ? (
+        <View style={styles.payRow}>
+          <PayButton
+            icon={Banknote}
+            label={mode === "rider" ? "I paid cash" : "Got cash"}
+            highlighted={
+              mode === "driver" && state === "rider_reported" && ride.settlement_method === "cash"
+            }
+            disabled={busy}
+            palette={palette}
+            onPress={() => onSettle(mode === "rider" ? "report_paid" : "confirm_paid", "cash")}
+          />
+          <PayButton
+            icon={Smartphone}
+            label={mode === "rider" ? "I paid MoMo" : "Got MoMo"}
+            highlighted={
+              mode === "driver" &&
+              state === "rider_reported" &&
+              ride.settlement_method === "mobile_money"
+            }
+            disabled={busy}
+            palette={palette}
+            onPress={() =>
+              onSettle(mode === "rider" ? "report_paid" : "confirm_paid", "mobile_money")
+            }
+          />
+        </View>
+      ) : null}
+
+      {state === "rider_reported" ? (
+        <Pressable disabled={busy} onPress={() => onSettle("dispute")} hitSlop={8}>
+          <Text style={[styles.dispute, { color: palette.tone.danger.fg }]}>
+            Report a payment problem
+          </Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function PayButton({
+  icon: Icon,
+  label,
+  highlighted,
+  disabled,
+  palette,
+  onPress,
+}: {
+  icon: LucideIcon;
+  label: string;
+  highlighted?: boolean;
+  disabled?: boolean;
+  palette: Palette;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.payButton,
+        {
+          backgroundColor: highlighted ? palette.brand : palette.raised,
+          borderColor: highlighted ? palette.brand : palette.border,
+          opacity: disabled ? 0.5 : pressed ? 0.8 : 1,
+        },
+      ]}
+    >
+      <Icon size={18} color={highlighted ? palette.onBrand : palette.text} strokeWidth={2.2} />
+      <Text style={[styles.payText, { color: highlighted ? palette.onBrand : palette.text }]}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+function RouteLines({
+  from,
+  to,
+  stops = [],
+  done = 0,
+  palette,
+}: {
+  from: string;
+  to: string;
+  stops?: Stop[];
+  done?: number;
+  palette: Palette;
+}) {
+  return (
+    <View style={styles.route}>
+      <View style={styles.rail}>
+        <View style={[styles.railDot, { borderColor: palette.brand }]} />
+        <View style={[styles.railLine, { backgroundColor: palette.strongBorder }]} />
+        <View style={[styles.railSquare, { backgroundColor: palette.text }]} />
+      </View>
+      <View style={{ flex: 1, gap: 14 }}>
+        <View>
+          <Text style={[styles.routeLabel, { color: palette.faint }]}>PICKUP</Text>
+          <Text style={[styles.routeValue, { color: palette.text }]} numberOfLines={2}>
+            {shortPlace(from)}
+          </Text>
+        </View>
+        {stops.map((stop, index) => (
+          <View key={`${stop.address}-${index}`}>
+            <Text style={[styles.routeLabel, { color: palette.faint }]}>
+              STOP {index + 1}
+              {index < done ? " · DONE" : ""}
+            </Text>
+            <Text
+              style={[styles.routeValue, { color: index < done ? palette.muted : palette.text }]}
+              numberOfLines={2}
+            >
+              {shortPlace(stop.address)}
+            </Text>
+          </View>
+        ))}
+        <View>
+          <Text style={[styles.routeLabel, { color: palette.faint }]}>DROP-OFF</Text>
+          <Text style={[styles.routeValue, { color: palette.text }]} numberOfLines={2}>
+            {shortPlace(to)}
+          </Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function Chip({ label, palette, strong }: { label: string; palette: Palette; strong?: boolean }) {
+  return (
+    <View
+      style={[styles.chip, { backgroundColor: strong ? palette.tone.warning.bg : palette.raised }]}
+    >
+      <Text style={[styles.chipText, { color: strong ? palette.tone.warning.fg : palette.text }]}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+function Banner({
+  tone,
+  text,
+  palette,
+}: {
+  tone: "danger" | "warning";
+  text: string;
+  palette: Palette;
+}) {
+  return (
+    <View
+      accessibilityRole="alert"
+      style={[styles.banner, { backgroundColor: palette.tone[tone].bg }]}
+    >
+      <Text style={[styles.bannerText, { color: palette.tone[tone].fg }]}>{text}</Text>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 20, paddingBottom: 38 },
-  back: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 25 },
-  backText: { fontSize: 13, fontWeight: "800" },
-  eyebrow: { fontSize: 9, fontWeight: "900", letterSpacing: 1.7 },
-  title: { fontSize: 27, fontWeight: "900", letterSpacing: -0.7, marginTop: 7 },
-  subtitle: { fontSize: 12, lineHeight: 18, marginTop: 7 },
-  card: { borderRadius: 23, marginTop: 19, padding: 17 },
-  statusLine: { alignItems: "center", flexDirection: "row", marginBottom: 10 },
-  vehicleChip: {
-    alignSelf: "flex-start",
-    alignItems: "center",
-    borderRadius: 99,
-    flexDirection: "row",
-    gap: 6,
-    marginBottom: 14,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+  pickupNote: {
+    borderRadius: 12,
+    gap: 3,
+    marginTop: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
-  vehicleChipText: { fontSize: 9, fontWeight: "900", letterSpacing: 0.6 },
-  statusDot: { borderRadius: 5, height: 10, width: 10 },
-  statusText: { fontSize: 14, fontWeight: "900", marginLeft: 9 },
-  rideCode: { fontSize: 9, fontWeight: "800", marginLeft: "auto" },
-  routePoint: { alignItems: "flex-start", flexDirection: "row", marginTop: 11 },
-  label: { fontSize: 9, fontWeight: "900", letterSpacing: 1.1 },
-  address: { fontSize: 12, fontWeight: "700", lineHeight: 18, marginTop: 3 },
-  fareBox: {
+  pickupNoteLabel: { fontFamily: FONT.medium, fontSize: 12 },
+  pickupNoteText: { fontFamily: FONT.semibold, fontSize: 15, lineHeight: 21 },
+  center: { alignItems: "center", flex: 1, justifyContent: "center" },
+  emptyTitle: { fontFamily: FONT.bold, fontSize: 16, textAlign: "center" },
+  top: { left: 16, position: "absolute" },
+  checkInWrap: { left: 12, position: "absolute", right: 12 },
+  extras: {
     alignItems: "center",
-    borderRadius: 17,
     flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 18,
-    padding: 13,
-  },
-  fare: { fontSize: 23, fontWeight: "900", marginTop: 4 },
-  duration: { fontSize: 11, fontWeight: "700" },
-  radarCard: { borderWidth: 1, borderRadius: 24, marginTop: 14, overflow: "hidden", padding: 17 },
-  radarHeader: { alignItems: "center", flexDirection: "row", gap: 12 },
-  radarTitle: { fontSize: 17, fontWeight: "900", letterSpacing: -0.3, marginTop: 5 },
-  radarCaption: { fontSize: 11, lineHeight: 16, marginTop: 6 },
-  countdown: {
-    alignItems: "center",
-    borderRadius: 13,
-    flexDirection: "row",
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-  },
-  countdownText: { fontSize: 12, fontVariant: ["tabular-nums"], fontWeight: "900" },
-  radarStage: {
-    alignItems: "center",
-    borderRadius: 21,
-    height: 212,
+    flexWrap: "wrap",
+    gap: 18,
     justifyContent: "center",
-    marginTop: 15,
-    overflow: "hidden",
   },
-  radarWave: { borderRadius: 90, borderWidth: 1.5, height: 112, position: "absolute", width: 112 },
-  radarCenter: {
+  round: {
     alignItems: "center",
-    borderColor: "rgba(255,255,255,0.72)",
-    borderRadius: 31,
-    borderWidth: 4,
+    borderRadius: 23,
     elevation: 4,
-    height: 64,
+    height: 46,
     justifyContent: "center",
     shadowColor: "#000",
     shadowOffset: { height: 3, width: 0 },
     shadowOpacity: 0.15,
     shadowRadius: 8,
-    width: 64,
+    width: 46,
   },
-  radarDriver: {
+  header: { paddingBottom: 14, paddingHorizontal: 20, paddingTop: 4 },
+  headerActions: { flexDirection: "row", gap: 10, marginTop: 16 },
+  sheetContent: { paddingHorizontal: 20 },
+  eta: { fontFamily: FONT.bold, fontSize: 14.5, marginTop: 3 },
+  headRow: { alignItems: "center", flexDirection: "row", gap: 12 },
+  endIcon: {
     alignItems: "center",
-    borderRadius: 15,
-    elevation: 2,
-    height: 30,
+    borderRadius: 16,
+    height: 48,
     justifyContent: "center",
-    position: "absolute",
-    width: 30,
+    width: 48,
   },
-  radarDriverTop: { left: "48%", top: 22 },
-  radarDriverLeft: { left: 37, top: 111 },
-  radarDriverRight: { right: 37, top: 111 },
-  radarPing: { borderRadius: 5, height: 9, position: "absolute", width: 9 },
-  radarPingTop: { right: 75, top: 46 },
-  radarPingSide: { left: 79, top: 49 },
-  radarFooter: { alignItems: "center", flexDirection: "row", gap: 8, marginTop: 13 },
-  liveDot: { borderRadius: 4, height: 8, width: 8 },
-  radarFooterText: { fontSize: 10, fontWeight: "700" },
-  driverCard: {
+  title: { fontFamily: FONT.extrabold, fontSize: 24, letterSpacing: -0.6 },
+  body: { fontFamily: FONT.medium, fontSize: 14.5, lineHeight: 20, marginTop: 3 },
+  pill: {
     alignItems: "center",
-    borderRadius: 21,
+    borderRadius: 999,
     flexDirection: "row",
-    gap: 12,
-    marginTop: 12,
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+  },
+  pillText: { fontFamily: FONT.extrabold, fontSize: 13, fontVariant: ["tabular-nums"] },
+  progress: { flexDirection: "row", gap: 5 },
+  progressSegment: { borderRadius: 3, flex: 1, height: 5 },
+  progressLabel: { fontFamily: FONT.semibold, fontSize: 12, marginTop: 8 },
+  searching: {
+    alignItems: "center",
+    borderRadius: 18,
+    flexDirection: "row",
+    gap: 14,
+    marginTop: 16,
     padding: 14,
   },
-  driverIcon: {
+  pulseWrap: { alignItems: "center", height: 56, justifyContent: "center", width: 56 },
+  pulseRing: { borderRadius: 28, borderWidth: 2, height: 56, position: "absolute", width: 56 },
+  searchingTitle: { fontFamily: FONT.extrabold, fontSize: 15 },
+  searchingText: { fontFamily: FONT.medium, fontSize: 13, lineHeight: 18, marginTop: 2 },
+  person: {
     alignItems: "center",
-    backgroundColor: RIDEY_COLORS.accent,
-    borderRadius: 15,
-    height: 44,
-    justifyContent: "center",
-    width: 44,
+    borderRadius: 20,
+    flexDirection: "row",
+    gap: 12,
+    marginTop: 16,
+    padding: 14,
   },
-  driverName: { fontSize: 13, fontWeight: "900" },
-  driverMeta: { fontSize: 10, lineHeight: 15 },
-  navButton: {
+  personBlock: { borderRadius: 20, marginTop: 16, padding: 14 },
+  personRow: { alignItems: "center", flexDirection: "row", gap: 12 },
+  avatar: {
     alignItems: "center",
-    backgroundColor: RIDEY_COLORS.accent,
-    borderRadius: 14,
-    height: 39,
+    borderRadius: 23,
+    height: 46,
     justifyContent: "center",
-    width: 39,
+    width: 46,
   },
-  navigationLink: {
+  avatarText: { fontFamily: FONT.extrabold, fontSize: 18 },
+  nameRow: { alignItems: "center", flexDirection: "row", gap: 8 },
+  personName: { fontFamily: FONT.extrabold, fontSize: 16.5 },
+  personMeta: { fontFamily: FONT.medium, fontSize: 13, marginTop: 2 },
+  rating: { alignItems: "center", flexDirection: "row", gap: 3 },
+  ratingText: { fontFamily: FONT.bold, fontSize: 12.5 },
+  plate: { borderRadius: 8, borderWidth: 1.5, paddingHorizontal: 9, paddingVertical: 5 },
+  plateText: { fontFamily: FONT.extrabold, fontSize: 13, letterSpacing: 0.8 },
+  card: { borderRadius: 20, borderWidth: 1, marginTop: 14, padding: 14 },
+  cardTitle: { fontFamily: FONT.extrabold, fontSize: 16 },
+  cardBody: { fontFamily: FONT.medium, fontSize: 13.5, lineHeight: 19, marginTop: 6 },
+  route: { flexDirection: "row", gap: 12 },
+  rail: { alignItems: "center", paddingTop: 5, width: 12 },
+  railDot: { borderRadius: 6, borderWidth: 3, height: 12, width: 12 },
+  railLine: { flex: 1, marginVertical: 4, minHeight: 22, width: 2 },
+  railSquare: { borderRadius: 2, height: 10, width: 10 },
+  routeLabel: { fontFamily: FONT.extrabold, fontSize: 10.5, letterSpacing: 1.1 },
+  routeValue: { fontFamily: FONT.bold, fontSize: 15, marginTop: 2 },
+  fareRow: {
+    alignItems: "flex-end",
+    borderTopWidth: StyleSheet.hairlineWidth,
+    flexDirection: "row",
+    marginTop: 14,
+    paddingTop: 12,
+  },
+  fareLabel: { fontFamily: FONT.medium, fontSize: 12.5 },
+  fare: { fontFamily: FONT.extrabold, fontSize: 22, letterSpacing: -0.5, marginTop: 2 },
+  meta: { fontFamily: FONT.semibold, fontSize: 13 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 12 },
+  chip: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  chipText: { fontFamily: FONT.semibold, fontSize: 12.5 },
+  settled: {
     alignItems: "center",
     borderRadius: 16,
     flexDirection: "row",
-    gap: 9,
+    gap: 10,
     marginTop: 14,
     padding: 14,
   },
-  navigationText: { flex: 1, fontSize: 12, fontWeight: "800" },
-  payMethods: { flexDirection: "row", gap: 10, marginTop: 17 },
-  payMethod: {
+  settledText: { flex: 1, fontFamily: FONT.bold, fontSize: 14 },
+  inlineNote: { alignItems: "flex-start", flexDirection: "row", gap: 6, marginTop: 8 },
+  inlineNoteText: { flex: 1, fontFamily: FONT.medium, fontSize: 13, lineHeight: 18 },
+  payRow: { flexDirection: "row", gap: 10, marginTop: 14 },
+  payButton: {
     alignItems: "center",
-    backgroundColor: RIDEY_COLORS.accent,
-    borderRadius: 14,
+    borderRadius: 16,
+    borderWidth: 1,
     flex: 1,
     flexDirection: "row",
     gap: 8,
     justifyContent: "center",
-    paddingVertical: 14,
+    minHeight: 52,
   },
-  payText: { color: "#171819", fontSize: 11, fontWeight: "900" },
-  cardTitle: { fontSize: 15, fontWeight: "900" },
-  confirmed: { alignItems: "center", flexDirection: "row", gap: 8, marginTop: 14 },
-  confirmedText: { fontSize: 12, fontWeight: "800" },
-  dispute: { color: "#D84F4F", fontSize: 11, fontWeight: "800", marginTop: 16 },
-  error: { color: "#C93C35", fontSize: 12, lineHeight: 18, marginTop: 14 },
+  payText: { fontFamily: FONT.bold, fontSize: 14 },
+  dispute: { fontFamily: FONT.semibold, fontSize: 13, marginTop: 14 },
+  banner: { borderRadius: 14, marginTop: 14, padding: 12 },
+  bannerText: { fontFamily: FONT.medium, fontSize: 13.5, lineHeight: 19 },
   refresh: {
     alignItems: "center",
+    alignSelf: "center",
     flexDirection: "row",
-    gap: 7,
-    justifyContent: "center",
-    marginTop: 21,
-    padding: 9,
+    gap: 6,
+    marginTop: 20,
   },
-  refreshText: { fontSize: 11, fontWeight: "700" },
+  refreshText: { fontFamily: FONT.medium, fontSize: 12 },
 });

@@ -5,6 +5,7 @@ import MapView, { type Region } from "react-native-maps";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Button, FONT, usePalette } from "@/components/ui/RideyUI";
+import { DARK_MAP_STYLE } from "@/lib/map-style";
 import { currentCoords, reverseGeocode } from "@/lib/places";
 
 import type { Place } from "@/lib/copilot";
@@ -14,18 +15,6 @@ type Coords = { latitude: number; longitude: number };
 /** Used only when we know nothing about where the rider is. */
 const FALLBACK_CENTER: Coords = { latitude: 5.6037, longitude: -0.187 };
 const ZOOM = { latitudeDelta: 0.006, longitudeDelta: 0.006 };
-
-const DARK_MAP_STYLE = [
-  { elementType: "geometry", stylers: [{ color: "#1b211e" }] },
-  { elementType: "labels.text.fill", stylers: [{ color: "#8c958f" }] },
-  { elementType: "labels.text.stroke", stylers: [{ color: "#111613" }] },
-  { featureType: "poi", elementType: "geometry", stylers: [{ color: "#202823" }] },
-  { featureType: "poi.park", elementType: "geometry", stylers: [{ color: "#1a2a20" }] },
-  { featureType: "road", elementType: "geometry", stylers: [{ color: "#2b332e" }] },
-  { featureType: "road.highway", elementType: "geometry", stylers: [{ color: "#37413b" }] },
-  { featureType: "transit", stylers: [{ visibility: "off" }] },
-  { featureType: "water", elementType: "geometry", stylers: [{ color: "#0e1512" }] },
-];
 
 /**
  * Full-screen "move the map under the pin" picker. The pin stays in the

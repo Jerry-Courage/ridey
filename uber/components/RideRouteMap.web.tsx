@@ -11,20 +11,20 @@ type Props = {
 export default function RideRouteMap({ focus, driver }: Props) {
   const { colorScheme } = useColorScheme();
   const dark = colorScheme === "dark";
-  const panel = dark ? "#18222B" : "#EEF0EB";
-  const text = dark ? "#F5F7F5" : "#20221F";
-  const muted = dark ? "#A7ADA8" : "#555E57";
+  const panel = dark ? "#18222B" : "#EAECF1";
+  const text = dark ? "#F4F7FC" : "#1E2023";
+  const muted = dark ? "#A3A8B1" : "#525761";
   return (
     <View
       style={[styles.frame, { backgroundColor: panel }]}
       accessibilityLabel={focus === "pickup" ? "Route preview to pickup" : "Trip route preview"}
     >
       <View style={styles.grid} />
-      <View style={[styles.route, { backgroundColor: "#1D7653" }]} />
-      <View style={[styles.marker, styles.pickup, { backgroundColor: "#35A879" }]} />
+      <View style={[styles.route, { backgroundColor: "#1D56D6" }]} />
+      <View style={[styles.marker, styles.pickup, { backgroundColor: "#2B6CF0" }]} />
       <View style={[styles.marker, styles.destination, { backgroundColor: "#E35B52" }]} />
       {driver ? (
-        <View style={[styles.marker, styles.driver, { backgroundColor: "#32A875" }]} />
+        <View style={[styles.marker, styles.driver, { backgroundColor: "#2B6CF0" }]} />
       ) : null}
       <View
         style={[
@@ -46,7 +46,7 @@ export default function RideRouteMap({ focus, driver }: Props) {
 const styles = StyleSheet.create({
   frame: { borderRadius: 21, height: 218, marginTop: 14, overflow: "hidden", position: "relative" },
   grid: {
-    borderColor: "rgba(127,139,128,0.18)",
+    borderColor: "rgba(123,130,143,0.18)",
     borderLeftWidth: 1,
     borderRightWidth: 1,
     height: 290,

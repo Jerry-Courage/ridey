@@ -1,14 +1,15 @@
 import { ClerkLoaded, ClerkProvider } from "@clerk/clerk-expo";
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
+import { StatusBar } from "expo-status-bar";
 import "react-native-reanimated";
 import { useColorScheme as useNativeWindColorScheme } from "nativewind";
 import { useColorScheme } from "nativewind";
-import { useEffect, useState } from "react";
-import { LogBox } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import { LogBox, View } from "react-native";
 
+import AnimatedSplash from "@/components/brand/AnimatedSplash";
 import { ThemeProvider } from "@/context/theme-context";
 import { tokenCache } from "@/lib/auth";
 
@@ -43,10 +44,7 @@ function AppProviders() {
 
   return (
     <>
-      <StatusBar
-        style={dark ? "light" : "dark"}
-        backgroundColor={dark ? "#080B0A" : "#EEF1EE"}
-      />
+      <StatusBar style={dark ? "light" : "dark"} backgroundColor={dark ? "#070A12" : "#EDF1F8"} />
       {publishableKey ? (
         <ClerkProvider tokenCache={tokenCache} publishableKey={publishableKey}>
           <ClerkLoaded>
@@ -71,6 +69,8 @@ export default function RootLayout() {
     "Jakarta-SemiBold": require("../assets/fonts/PlusJakartaSans-SemiBold.ttf"),
   });
   const [fontLoadTimedOut, setFontLoadTimedOut] = useState(false);
+  const [introDone, setIntroDone] = useState(false);
+  const endIntro = useCallback(() => setIntroDone(true), []);
 
   useEffect(() => {
     const timeout = setTimeout(() => setFontLoadTimedOut(true), 10_000);
@@ -89,7 +89,10 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider>
-      <AppProviders />
+      <View style={{ flex: 1 }}>
+        <AppProviders />
+        {introDone ? null : <AnimatedSplash onDone={endIntro} />}
+      </View>
     </ThemeProvider>
   );
 }

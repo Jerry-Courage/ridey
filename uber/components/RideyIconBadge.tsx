@@ -1,5 +1,6 @@
-import type { LucideIcon } from "lucide-react-native";
 import { StyleProp, StyleSheet, View, ViewStyle } from "react-native";
+
+import type { LucideIcon } from "lucide-react-native";
 
 type IconTone = "brand" | "neutral" | "success" | "warning";
 
@@ -12,30 +13,40 @@ interface RideyIconBadgeProps {
   style?: StyleProp<ViewStyle>;
 }
 
-const tones: Record<IconTone, { light: string; dark: string; borderLight: string; borderDark: string; iconLight: string; iconDark: string }> = {
+const tones: Record<
+  IconTone,
+  {
+    light: string;
+    dark: string;
+    borderLight: string;
+    borderDark: string;
+    iconLight: string;
+    iconDark: string;
+  }
+> = {
   brand: {
-    light: "#E2F3EA",
-    dark: "rgba(50,168,117,0.16)",
-    borderLight: "#B7DCC8",
-    borderDark: "rgba(50,168,117,0.30)",
-    iconLight: "#1D7653",
-    iconDark: "#32A875",
+    light: "#D8E3FD",
+    dark: "rgba(43,108,240,0.16)",
+    borderLight: "#A8B9DF",
+    borderDark: "rgba(43,108,240,0.30)",
+    iconLight: "#1D56D6",
+    iconDark: "#2B6CF0",
   },
   neutral: {
     light: "#F4F3EF",
-    dark: "#20251F",
-    borderLight: "#E6E4DD",
+    dark: "#1B2233",
+    borderLight: "#DBDFE8",
     borderDark: "rgba(255,255,255,0.10)",
-    iconLight: "#555750",
-    iconDark: "#D4D8D2",
+    iconLight: "#4D515A",
+    iconDark: "#D0D3DA",
   },
   success: {
-    light: "#E5F6ED",
+    light: "#DCE7FF",
     dark: "rgba(53,213,154,0.12)",
-    borderLight: "#BDE8D0",
+    borderLight: "#A6C1FF",
     borderDark: "rgba(53,213,154,0.24)",
-    iconLight: "#16815C",
-    iconDark: "#55D9A5",
+    iconLight: "#1D56D6",
+    iconDark: "#7FA6FF",
   },
   warning: {
     light: "#FFF0DA",
@@ -67,18 +78,14 @@ export default function RideyIconBadge({
           borderRadius: Math.round(size * 0.36),
           backgroundColor: dark ? colors.dark : colors.light,
           borderColor: dark ? colors.borderDark : colors.borderLight,
-          shadowColor: tone === "brand" ? "#1D7653" : "#000000",
-          shadowOpacity: dark ? 0.12 : tone === "brand" ? 0.10 : 0.035,
+          shadowColor: tone === "brand" ? "#1D56D6" : "#000000",
+          shadowOpacity: dark ? 0.12 : tone === "brand" ? 0.1 : 0.035,
         },
         style,
       ]}
     >
       <View pointerEvents="none" style={styles.glint} />
-      <Icon
-        size={iconSize}
-        color={dark ? colors.iconDark : colors.iconLight}
-        strokeWidth={2.15}
-      />
+      <Icon size={iconSize} color={dark ? colors.iconDark : colors.iconLight} strokeWidth={2.15} />
     </View>
   );
 }

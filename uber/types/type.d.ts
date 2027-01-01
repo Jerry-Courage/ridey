@@ -53,6 +53,12 @@ declare interface Ride {
   driver_id?: number | null;
   user_id: string;
   created_at: string;
+  requested_at?: string | null;
+  completed_at?: string | null;
+  /** When a booked-ahead ride starts. */
+  scheduled_for?: string | null;
+  schedule_id?: number | null;
+  stops?: { address: string; latitude: number; longitude: number }[] | null;
   driver?: {
     first_name: string;
     last_name: string;
@@ -165,6 +171,12 @@ declare interface RideIntent {
   bags: number;
   arriveBy: string | null;
   tier: RideTier;
+  /** Vehicle the rider named (okada → bike, pragya → keke), if any. */
+  vehicle?: "car" | "bike" | "keke" | null;
+  /** Rider asked for the cheapest way to get there. */
+  cheapest?: boolean;
+  /** Details that help the driver find the rider, e.g. "Blue gate, red shirt". */
+  pickupNote?: string | null;
   summary: string;
 }
 

@@ -121,6 +121,8 @@ type CopilotPlan = {
   vehicle: VehicleType;
   /** Destination the rider picked, kept while Copilot sorts out the pickup. */
   destination: Place | null;
+  /** A time to book ahead for ("tomorrow at 7am"), ISO; null means now. */
+  when: string | null;
 };
 
 interface CopilotStore extends CopilotPlan {
@@ -131,7 +133,7 @@ interface CopilotStore extends CopilotPlan {
   reset: () => void;
 }
 
-const emptyPlan: CopilotPlan = { intent: null, vehicle: "car", destination: null };
+const emptyPlan: CopilotPlan = { intent: null, vehicle: "car", destination: null, when: null };
 
 /** Lives outside the chat screen so the conversation survives navigating to booking and back. */
 export const useCopilotStore = create<CopilotStore>((set) => ({

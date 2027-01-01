@@ -1,11 +1,9 @@
-import { RideyIcon as Ionicons } from "@/components/RideyIcon";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Animated,
   Easing,
-  Image,
   LayoutAnimation,
   Pressable,
   StatusBar,
@@ -17,14 +15,18 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import Swiper from "react-native-swiper";
 
-import sceneChoices from "@/assets/images/ridey-onboarding1.png";
-import sceneRiders from "@/assets/images/ridey-onboarding2.png";
-import sceneRide from "@/assets/images/ridey-onboarding3.png";
 import { useAuthColors } from "@/components/auth-theme";
+import { RideyLogo } from "@/components/brand/RideyLogo";
+import { CityScene, ComfortScene, CopilotScene } from "@/components/brand/WelcomeScenes";
+import { RideyIcon as Ionicons } from "@/components/RideyIcon";
 import { onboarding } from "@/constants";
 import { useThemePreference } from "@/context/theme-context";
 
-const scenes = [sceneRide, sceneRiders, sceneChoices];
+const SCENES = [
+  { Scene: CityScene, label: "Ridey the little blue car driving through town" },
+  { Scene: ComfortScene, label: "Ridey surrounded by cool, quiet, bags and pets options" },
+  { Scene: CopilotScene, label: "A rider asking Copilot for a ride to the airport" },
+];
 
 export default function Welcome() {
   const colors = useAuthColors();
@@ -35,6 +37,7 @@ export default function Welcome() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [accountIntent, setAccountIntent] = useState<AccountIntent>("rider");
   const [reduceMotion, setReduceMotion] = useState(false);
+  const [artSize, setArtSize] = useState(0);
   const last = activeIndex === onboarding.length - 1;
   const artOpacity = useRef(new Animated.Value(0)).current;
   const artScale = useRef(new Animated.Value(0.93)).current;
@@ -141,26 +144,19 @@ export default function Welcome() {
             style={[
               styles.page,
               {
-                backgroundColor: colors.dark ? "#080B0A" : "#FCFBF7",
+                backgroundColor: colors.background,
                 paddingTop: insets.top + (compact ? 4 : 10),
                 paddingBottom: Math.max(insets.bottom, 12) + (compact ? 3 : 10),
               },
             ]}
           >
             <View style={styles.topbar}>
-              <View style={styles.brand}>
-                <View style={styles.brandMark}>
-                  <Ionicons name="car-sport" size={17} color="#111213" />
-                </View>
-                <Text style={[styles.brandText, { color: colors.text }]}>
-                  ridey<Text style={styles.brandDot}>.</Text>
-                </Text>
-              </View>
+              <RideyLogo size={34} color={colors.text} />
               <View style={styles.topActions}>
                 <View
                   style={[
                     styles.themePicker,
-                    { backgroundColor: colors.dark ? "#20251F" : "#EDEBE4" },
+                    { backgroundColor: colors.dark ? "#1B2233" : "#EDEBE4" },
                   ]}
                 >
                   <Pressable
@@ -173,7 +169,7 @@ export default function Welcome() {
                     <Ionicons
                       name="sunny"
                       size={14}
-                      color={!colors.dark ? "#171819" : colors.mutedText}
+                      color={!colors.dark ? "#FFFFFF" : colors.mutedText}
                     />
                   </Pressable>
                   <Pressable
@@ -186,7 +182,7 @@ export default function Welcome() {
                     <Ionicons
                       name="moon"
                       size={13}
-                      color={colors.dark ? "#171819" : colors.mutedText}
+                      color={colors.dark ? "#FFFFFF" : colors.mutedText}
                     />
                   </Pressable>
                 </View>
@@ -204,7 +200,15 @@ export default function Welcome() {
               </View>
             </View>
 
-            <View style={styles.artStage}>
+            <View
+              style={styles.artStage}
+              onLayout={({ nativeEvent }) => {
+                const next = Math.floor(
+                  Math.min(nativeEvent.layout.width, nativeEvent.layout.height, 380),
+                );
+                if (index === 0 && next !== artSize) setArtSize(next);
+              }}
+            >
               <Animated.View
                 style={[
                   styles.artMotion,
@@ -214,19 +218,21 @@ export default function Welcome() {
                   },
                 ]}
               >
-                <Image
-                  source={scenes[index]}
-                  resizeMode="contain"
-                  style={styles.illustration}
-                  accessibilityIgnoresInvertColors
-                  accessibilityLabel={
-                    index === 0
-                          ? "A polished green ride car"
-                      : index === 1
-                        ? "A car surrounded by a diverse set of rider avatars"
-                        : "A driver and ride offer with fare and car details"
-                  }
-                />
+                {artSize > 0
+                  ? (() => {
+                      const { Scene, label } = SCENES[index];
+                      return (
+                        <View accessible accessibilityRole="image" accessibilityLabel={label}>
+                          <Scene
+                            size={artSize}
+                            dark={colors.dark}
+                            active={index === activeIndex}
+                            reduceMotion={reduceMotion}
+                          />
+                        </View>
+                      );
+                    })()
+                  : null}
               </Animated.View>
             </View>
 
@@ -238,12 +244,12 @@ export default function Welcome() {
             >
               <View style={styles.kicker}>
                 <View style={styles.kickerDot} />
-                <Text style={[styles.kickerText, { color: colors.dark ? "#32A875" : "#1D7653" }]}>
+                <Text style={[styles.kickerText, { color: colors.dark ? "#2B6CF0" : "#1D56D6" }]}>
                   {index === 0
                     ? "YOUR CITY, YOUR RIDE"
                     : index === 1
                       ? "MADE FOR YOUR COMFORT"
-                      : "A LITTLE HELP, WHEN YOU NEED IT"}
+                      : "MEET RIDE COPILOT"}
                 </Text>
               </View>
               <Text
@@ -274,7 +280,7 @@ export default function Welcome() {
                       value: "driver" as const,
                       icon: "speedometer-outline" as const,
                       title: "I want to drive",
-                      detail: "Apply to become a driver",
+                      detail: "Apply to drive with Ridey",
                     },
                   ].map((option) => {
                     const selected = accountIntent === option.value;
@@ -289,19 +295,19 @@ export default function Welcome() {
                           {
                             backgroundColor: selected
                               ? colors.dark
-                                ? "rgba(50,168,117,0.12)"
-                                : "rgba(50,168,117,0.16)"
+                                ? "rgba(43,108,240,0.12)"
+                                : "rgba(43,108,240,0.16)"
                               : colors.dark
                                 ? "rgba(255,255,255,0.035)"
                                 : "rgba(255,255,255,0.68)",
-                            borderColor: selected ? "#32A875" : colors.border,
+                            borderColor: selected ? "#2B6CF0" : colors.border,
                           },
                         ]}
                       >
                         <Ionicons
                           name={option.icon}
                           size={19}
-                          color={selected ? "#32A875" : colors.secondaryText}
+                          color={selected ? "#2B6CF0" : colors.secondaryText}
                         />
                         <View style={styles.intentCopy}>
                           <Text style={[styles.intentTitle, { color: colors.text }]}>
@@ -312,7 +318,7 @@ export default function Welcome() {
                           </Text>
                         </View>
                         {selected ? (
-                          <Ionicons name="checkmark-circle" size={17} color="#32A875" />
+                          <Ionicons name="checkmark-circle" size={17} color="#2B6CF0" />
                         ) : null}
                       </Pressable>
                     );
@@ -337,7 +343,7 @@ export default function Welcome() {
                   style={({ pressed }) => [styles.cta, pressed && styles.ctaPressed]}
                 >
                   <Text style={styles.ctaText}>{last ? "Get started" : "Continue"}</Text>
-                  <Ionicons name="arrow-forward" size={19} color="#111213" />
+                  <Ionicons name="arrow-forward" size={19} color="#FFFFFF" />
                 </Pressable>
               </View>
             </Animated.View>
@@ -352,17 +358,6 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   page: { flex: 1, paddingHorizontal: 25 },
   topbar: { alignItems: "center", flexDirection: "row", justifyContent: "space-between" },
-  brand: { alignItems: "center", flexDirection: "row", gap: 9 },
-  brandMark: {
-    alignItems: "center",
-    backgroundColor: "#32A875",
-    borderRadius: 11,
-    height: 36,
-    justifyContent: "center",
-    width: 36,
-  },
-  brandText: { fontSize: 21, fontWeight: "800", letterSpacing: -0.7 },
-  brandDot: { color: "#32A875" },
   topActions: { alignItems: "center", flexDirection: "row", gap: 17 },
   themePicker: { alignItems: "center", borderRadius: 15, flexDirection: "row", gap: 2, padding: 3 },
   themeOption: {
@@ -372,7 +367,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     width: 32,
   },
-  themeOptionSelected: { backgroundColor: "#32A875" },
+  themeOptionSelected: { backgroundColor: "#2B6CF0" },
   skip: { fontSize: 12, fontWeight: "700", paddingVertical: 6, paddingHorizontal: 1 },
   skipPressed: { opacity: 0.58 },
   skipSpace: { width: 30 },
@@ -384,10 +379,9 @@ const styles = StyleSheet.create({
     minHeight: 205,
   },
   artMotion: { alignItems: "center", justifyContent: "center", maxHeight: 430, width: "100%" },
-  illustration: { aspectRatio: 1, maxHeight: 430, width: "100%" },
   bottom: { paddingBottom: 1 },
   kicker: { alignItems: "center", flexDirection: "row", gap: 8, marginBottom: 12 },
-  kickerDot: { backgroundColor: "#32A875", borderRadius: 4, height: 8, width: 8 },
+  kickerDot: { backgroundColor: "#2B6CF0", borderRadius: 4, height: 8, width: 8 },
   kickerText: { fontSize: 9, fontWeight: "800", letterSpacing: 1.45 },
   title: { fontWeight: "800", letterSpacing: -1.1, maxWidth: 345 },
   description: { fontSize: 14, lineHeight: 21, marginTop: 9, maxWidth: 340 },
@@ -413,11 +407,11 @@ const styles = StyleSheet.create({
     marginTop: 17,
   },
   pagination: { alignItems: "center", flexDirection: "row", gap: 8, minHeight: 44 },
-  dot: { backgroundColor: "#777976", borderRadius: 5, height: 7, opacity: 0.62, width: 7 },
-  dotActive: { backgroundColor: "#32A875", borderRadius: 5, height: 8, opacity: 1, width: 26 },
+  dot: { backgroundColor: "#6E7481", borderRadius: 5, height: 7, opacity: 0.62, width: 7 },
+  dotActive: { backgroundColor: "#2B6CF0", borderRadius: 5, height: 8, opacity: 1, width: 26 },
   cta: {
     alignItems: "center",
-    backgroundColor: "#32A875",
+    backgroundColor: "#2B6CF0",
     borderRadius: 17,
     flexDirection: "row",
     gap: 23,
@@ -426,6 +420,6 @@ const styles = StyleSheet.create({
     minWidth: 163,
     paddingHorizontal: 19,
   },
-  ctaText: { color: "#111213", fontSize: 14, fontWeight: "800" },
+  ctaText: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
   ctaPressed: { opacity: 0.84, transform: [{ scale: 0.98 }] },
 });

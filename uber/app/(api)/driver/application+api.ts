@@ -1,6 +1,6 @@
 import { getRideyUser } from "@/lib/server/accounts";
 import { authenticatedClerkUserId, unauthorizedResponse } from "@/lib/server/auth";
-import { getSql } from "@/lib/server/db";
+import { describeError, getSql } from "@/lib/server/db";
 
 export async function GET(request: Request) {
   const clerkId = await authenticatedClerkUserId(request);
@@ -26,28 +26,51 @@ export async function GET(request: Request) {
       ORDER BY uploaded_at DESC, id DESC;
     `;
     const driverRows = await sql`
-      SELECT id, is_online FROM drivers WHERE user_id = ${user.id} LIMIT 1;
+      SELECT id, is_online, first_name, rating FROM drivers WHERE user_id = ${user.id} LIMIT 1;
     `;
     const driver = driverRows[0] ?? null;
-    const activeRideRows = driver
-      ? await sql`
-      SELECT ride_id, status, origin_address, destination_address, fare_price, currency_code
-      FROM rides WHERE driver_id = ${driver.id}
-        AND status IN ('accepted', 'driver_arriving', 'in_progress')
-      ORDER BY accepted_at DESC LIMIT 1;
-    `
-      : [];
+    if (!driver)
+      return Response.json({
+        data: application,
+        documents,
+        driver: null,
+        activeRide: null,
+        stats: null,
+        recentTrips: [],
+      });
+    const [activeRideRows, statsRows, recentTrips] = await Promise.all([
+      sql`
+        SELECT ride_id, status, origin_address, destination_address, fare_price, currency_code
+        FROM rides WHERE driver_id = ${driver.id}
+          AND status IN ('accepted', 'driver_arriving', 'in_progress')
+        ORDER BY accepted_at DESC LIMIT 1;
+      `,
+      // "Today" is the last 24 hours: the server doesn't know the driver's time zone.
+      sql`
+        SELECT COUNT(*)::int AS trips, COALESCE(SUM(fare_price), 0)::float AS earnings,
+          MAX(currency_code) AS currency_code,
+          COUNT(*) FILTER (WHERE settlement_status NOT IN ('driver_confirmed', 'not_applicable'))::int
+            AS unsettled
+        FROM rides WHERE driver_id = ${driver.id} AND status = 'completed'
+          AND completed_at > NOW() - INTERVAL '24 hours';
+      `,
+      sql`
+        SELECT ride_id, origin_address, destination_address, fare_price, currency_code,
+          settlement_status, settlement_method, completed_at
+        FROM rides WHERE driver_id = ${driver.id} AND status = 'completed'
+        ORDER BY completed_at DESC NULLS LAST LIMIT 5;
+      `,
+    ]);
     return Response.json({
       data: application,
       documents,
       driver,
       activeRide: activeRideRows[0] ?? null,
+      stats: statsRows[0] ?? null,
+      recentTrips,
     });
   } catch (error) {
-    console.error(
-      "Driver application read failed:",
-      error instanceof Error ? error.name : "unknown",
-    );
+    console.error("Driver application read failed:", describeError(error));
     return Response.json({ error: "Unable to load your driver application." }, { status: 500 });
   }
 }
@@ -184,10 +207,7 @@ export async function POST(request: Request) {
     await sql`UPDATE users SET account_intent = 'driver', country_code = ${countryCode} WHERE id = ${user.id}`;
     return Response.json({ data: rows[0] }, { status: 200 });
   } catch (error) {
-    console.error(
-      "Driver application save failed:",
-      error instanceof Error ? error.name : "unknown",
-    );
+    console.error("Driver application save failed:", describeError(error));
     return Response.json({ error: "Unable to save your driver application." }, { status: 500 });
   }
 }

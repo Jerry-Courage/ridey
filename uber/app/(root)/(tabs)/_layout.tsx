@@ -1,5 +1,5 @@
-import { CarFront, House, Plus, Sparkles, UserRound, type LucideIcon } from "lucide-react-native";
 import { Tabs, router } from "expo-router";
+import { CarFront, House, Plus, Sparkles, UserRound, type LucideIcon } from "lucide-react-native";
 import { useColorScheme } from "nativewind";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -22,28 +22,28 @@ const TabIcon = ({
       <View
         className="h-[54px] w-[54px] items-center justify-center rounded-full border-[3px]"
         style={{
-          borderColor: dark ? "#24241F" : "#FFFFFF",
-          backgroundColor: dark ? "#32A875" : "#176B49",
-          shadowColor: dark ? "#1D7653" : "#145A3E",
+          borderColor: dark ? "#1E2025" : "#FFFFFF",
+          backgroundColor: dark ? "#2B6CF0" : "#1A4FC4",
+          shadowColor: dark ? "#1D56D6" : "#173F9A",
           shadowOpacity: 0.23,
           shadowRadius: 12,
           shadowOffset: { width: 0, height: 5 },
           elevation: 5,
         }}
       >
-        <Plus size={25} color={dark ? "#07120C" : "#FFFFFF"} strokeWidth={2.4} />
+        <Plus size={25} color="#FFFFFF" strokeWidth={2.4} />
       </View>
     ) : (
       <View
         className="h-[34px] min-w-[38px] items-center justify-center rounded-[14px] border px-2"
         style={{
-          backgroundColor: focused ? (dark ? "rgba(50,168,117,0.16)" : "#DCEFE4") : "transparent",
-          borderColor: focused ? (dark ? "rgba(50,168,117,0.28)" : "#B7D9C6") : "transparent",
+          backgroundColor: focused ? (dark ? "rgba(43,108,240,0.16)" : "#D1DDFA") : "transparent",
+          borderColor: focused ? (dark ? "rgba(43,108,240,0.28)" : "#B4CAF8") : "transparent",
         }}
       >
         <Icon
           size={19}
-          color={focused ? (dark ? "#50BB8D" : "#145A3E") : dark ? "#C0C8C2" : "#4B554E"}
+          color={focused ? (dark ? "#5B8FF5" : "#173F9A") : dark ? "#BEC2CA" : "#494E58"}
           strokeWidth={focused ? 2.35 : 1.85}
         />
       </View>
@@ -63,8 +63,8 @@ export default function Layout() {
         initialRouteName="home"
         screenOptions={{
           sceneStyle: { backgroundColor: theme.background },
-          tabBarActiveTintColor: dark ? "#50BB8D" : "#145A3E",
-          tabBarInactiveTintColor: dark ? "#C0C8C2" : "#4B554E",
+          tabBarActiveTintColor: dark ? "#5B8FF5" : "#173F9A",
+          tabBarInactiveTintColor: dark ? "#BEC2CA" : "#494E58",
           tabBarShowLabel: true,
           tabBarLabelStyle: {
             fontSize: 10,
@@ -77,7 +77,7 @@ export default function Layout() {
           tabBarIconStyle: { marginTop: 3 },
           tabBarStyle: {
             backgroundColor: "transparent",
-            borderColor: dark ? "rgba(255,255,255,0.10)" : "rgba(31,35,31,0.08)",
+            borderColor: dark ? "rgba(255,255,255,0.10)" : "rgba(30,32,36,0.08)",
             borderWidth: 1,
             borderTopWidth: 0,
             borderRadius: 28,
@@ -99,7 +99,7 @@ export default function Layout() {
               style={[
                 StyleSheet.absoluteFillObject,
                 {
-                  backgroundColor: dark ? "rgba(22,25,23,0.96)" : "rgba(255,255,255,0.98)",
+                  backgroundColor: dark ? "rgba(21,23,26,0.96)" : "rgba(255,255,255,0.98)",
                   borderRadius: 28,
                 },
               ]}

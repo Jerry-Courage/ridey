@@ -1,26 +1,26 @@
 export const RIDEY_COLORS = {
-  background: "#080B0A",
-  secondaryBackground: "#101512",
-  card: "#141916",
-  elevated: "#20251F",
-  // Ridey's new medium green brand accent.
-  accent: "#32A875",
-  accentHover: "#50BB8D",
-  text: "#F5F7F5",
-  secondaryText: "#89938C",
+  background: "#070A12",
+  secondaryBackground: "#0D1220",
+  card: "#121827",
+  elevated: "#1B2233",
+  // Ridey blue brand accent.
+  accent: "#2B6CF0",
+  accentHover: "#5B8FF5",
+  text: "#F4F7FC",
+  secondaryText: "#8892A6",
   success: "#35D59A",
   warning: "#FFB547",
   danger: "#FF5C5C",
   light: {
     // Slightly cooler page canvas and clearer surface steps keep light mode crisp.
-    background: "#EEF1EE",
-    secondaryBackground: "#E6EBE7",
+    background: "#EDF1F8",
+    secondaryBackground: "#E3E9F3",
     card: "#FFFFFF",
-    elevated: "#F3F7F4",
-    text: "#151914",
-    secondaryText: "#515B54",
-    border: "#D2DAD3",
-    input: "#F0F3F0",
+    elevated: "#F2F5FB",
+    text: "#0E1628",
+    secondaryText: "#4B576C",
+    border: "#D2DBE8",
+    input: "#EEF2F8",
   },
 } as const;
 
@@ -33,7 +33,7 @@ export function rideyTheme(dark: boolean) {
         elevated: RIDEY_COLORS.elevated,
         accent: RIDEY_COLORS.accent,
         accentHover: RIDEY_COLORS.accentHover,
-        accentForeground: "#07120C",
+        accentForeground: "#FFFFFF",
         text: RIDEY_COLORS.text,
         secondaryText: RIDEY_COLORS.secondaryText,
         muted: RIDEY_COLORS.secondaryText,
@@ -45,9 +45,9 @@ export function rideyTheme(dark: boolean) {
         secondaryBackground: RIDEY_COLORS.light.secondaryBackground,
         card: RIDEY_COLORS.light.card,
         elevated: RIDEY_COLORS.light.elevated,
-        // Darker green for small text and icons; filled CTAs use the medium brand green.
-        accent: "#176B49",
-        accentHover: "#105638",
+        // Deeper blue for small text and icons; filled CTAs use the brand blue.
+        accent: "#1A4FC4",
+        accentHover: "#163F9E",
         accentForeground: "#FFFFFF",
         text: RIDEY_COLORS.light.text,
         secondaryText: RIDEY_COLORS.light.secondaryText,
@@ -56,3 +56,14 @@ export function rideyTheme(dark: boolean) {
         input: RIDEY_COLORS.light.input,
       };
 }
+
+/** Fixed brand colours for the logo, mascot and splash (same in light and dark mode). */
+export const RIDEY_BRAND = {
+  blue: "#2B6CF0",
+  blueLight: "#4C86FF",
+  blueDeep: "#1A4FC4",
+  navy: "#0E1628",
+  sun: "#FFC83D",
+  sunLight: "#FFE7A3",
+  glass: "#E8F0FF",
+} as const;

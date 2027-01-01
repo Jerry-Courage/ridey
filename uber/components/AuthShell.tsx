@@ -1,4 +1,3 @@
-import { RideyIcon as Ionicons } from "@/components/RideyIcon";
 import { ReactNode } from "react";
 import {
   KeyboardAvoidingView,
@@ -12,7 +11,9 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useAuthColors, AuthColors } from "@/components/auth-theme";
+import { RideyLogo } from "@/components/brand/RideyLogo";
 import GlassSurface from "@/components/GlassSurface";
+import { RideyIcon as Ionicons } from "@/components/RideyIcon";
 
 interface AuthShellProps {
   title: string;
@@ -47,7 +48,7 @@ export default function AuthShell({
             style={[
               styles.glow,
               styles.glowTop,
-              { backgroundColor: colors.dark ? "rgba(50,168,117,0.09)" : "rgba(50,168,117,0.19)" },
+              { backgroundColor: colors.dark ? "rgba(43,108,240,0.09)" : "rgba(43,108,240,0.19)" },
             ]}
           />
           <View
@@ -62,19 +63,19 @@ export default function AuthShell({
           <View
             style={[
               styles.backdropDisc,
-              { borderColor: colors.dark ? "rgba(50,168,117,0.09)" : "rgba(190,157,32,0.12)" },
+              { borderColor: colors.dark ? "rgba(43,108,240,0.09)" : "rgba(190,157,32,0.12)" },
             ]}
           />
           <View
             style={[
               styles.backdropRoute,
-              { borderColor: colors.dark ? "rgba(50,168,117,0.11)" : "rgba(190,157,32,0.15)" },
+              { borderColor: colors.dark ? "rgba(43,108,240,0.11)" : "rgba(190,157,32,0.15)" },
             ]}
           />
           <Ionicons
             name="location"
             size={22}
-            color={colors.dark ? "rgba(50,168,117,0.18)" : "rgba(130,103,31,0.23)"}
+            color={colors.dark ? "rgba(43,108,240,0.18)" : "rgba(130,103,31,0.23)"}
             style={styles.backdropPin}
           />
         </View>
@@ -84,16 +85,9 @@ export default function AuthShell({
           showsVerticalScrollIndicator={false}
         >
           <View style={[styles.hero, compactHero && styles.heroCompact]}>
-            <View style={styles.header}>
-              <View style={styles.brandMark}>
-                <Ionicons name="car-sport" size={17} color="#111213" />
-              </View>
-              <Text style={[styles.brandName, { color: colors.text }]}>
-                ridey<Text style={styles.brandPeriod}>.</Text>
-              </Text>
-            </View>
+            <RideyLogo size={34} color={colors.text} />
             <View style={styles.copy}>
-              <Text style={[styles.eyebrow, { color: colors.dark ? "#267B58" : "#1D7653" }]}>
+              <Text style={[styles.eyebrow, { color: colors.dark ? "#4A82F5" : "#1D56D6" }]}>
                 {eyebrow}
               </Text>
               <Text style={[styles.heroTitle, { color: colors.text }]}>{title}</Text>
@@ -163,17 +157,6 @@ const styles = StyleSheet.create({
   scrollContent: { flexGrow: 1, paddingHorizontal: 14, paddingBottom: 24 },
   hero: { alignItems: "flex-start", minHeight: 236, paddingHorizontal: 13, paddingTop: 15 },
   heroCompact: { minHeight: 205 },
-  header: { alignItems: "center", flexDirection: "row", gap: 10 },
-  brandMark: {
-    alignItems: "center",
-    backgroundColor: "#32A875",
-    borderRadius: 11,
-    height: 34,
-    justifyContent: "center",
-    width: 34,
-  },
-  brandName: { fontSize: 22, fontWeight: "800", letterSpacing: -0.8 },
-  brandPeriod: { color: "#32A875" },
   copy: {
     alignItems: "flex-start",
     maxWidth: 420,

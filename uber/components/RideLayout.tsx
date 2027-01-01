@@ -39,7 +39,7 @@ const RideLayout = ({
               onPress={() => router.back()}
               className="h-11 w-11 items-center justify-center rounded-[17px] border"
               style={{
-                backgroundColor: dark ? "rgba(20,25,22,0.92)" : "rgba(255,255,255,0.94)",
+                backgroundColor: dark ? "rgba(19,21,26,0.92)" : "rgba(255,255,255,0.94)",
                 borderColor: dark ? "rgba(255,255,255,0.12)" : "rgba(20,20,20,0.07)",
               }}
             >
@@ -47,19 +47,19 @@ const RideLayout = ({
                 source={icons.backArrow}
                 resizeMode="contain"
                 className="h-5 w-5"
-                tintColor={dark ? "#F5F7F5" : "#171819"}
+                tintColor={dark ? "#F4F7FC" : "#171819"}
               />
             </Pressable>
             <View
               className="ml-3 rounded-[16px] border px-4 py-2.5"
               style={{
-                backgroundColor: dark ? "rgba(20,25,22,0.92)" : "rgba(255,255,255,0.94)",
+                backgroundColor: dark ? "rgba(19,21,26,0.92)" : "rgba(255,255,255,0.94)",
                 borderColor: dark ? "rgba(255,255,255,0.12)" : "rgba(20,20,20,0.07)",
               }}
             >
               <Text
                 className="text-[13px] font-JakartaExtraBold"
-                style={{ color: dark ? "#F5F7F5" : "#171819" }}
+                style={{ color: dark ? "#F4F7FC" : "#171819" }}
               >
                 {title || "Ridey"}
               </Text>
@@ -74,14 +74,14 @@ const RideLayout = ({
           snapPoints={snapPoints || ["40%", "85%"]}
           index={0}
           backgroundStyle={{
-            backgroundColor: dark ? "rgba(18,21,19,0.97)" : "rgba(255,255,255,0.96)",
+            backgroundColor: dark ? "rgba(17,19,22,0.97)" : "rgba(255,255,255,0.96)",
             borderTopLeftRadius: 28,
             borderTopRightRadius: 28,
             borderTopWidth: 1,
-            borderColor: dark ? "rgba(255,255,255,0.12)" : "rgba(31,35,31,0.08)",
+            borderColor: dark ? "rgba(255,255,255,0.12)" : "rgba(30,32,36,0.08)",
           }}
           handleIndicatorStyle={{
-            backgroundColor: dark ? "rgba(255,255,255,0.32)" : "rgba(30,32,28,0.20)",
+            backgroundColor: dark ? "rgba(255,255,255,0.32)" : "rgba(27,29,33,0.20)",
             width: 38,
             height: 4,
           }}

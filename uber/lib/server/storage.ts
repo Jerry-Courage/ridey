@@ -239,3 +239,29 @@ export async function readLocalDriverDocument(token: string) {
     return null;
   }
 }
+
+/** The stored file itself, for server-side checks. Null when storage is unavailable. */
+export async function readDriverDocumentBytes(objectKey: string) {
+  const storage = getPrivateBucket();
+  if (storage) {
+    const result = await storage.client.send(
+      new GetObjectCommand({ Bucket: storage.bucket, Key: objectKey }),
+    );
+    if (!result.Body) return null;
+    const bytes = await result.Body.transformToByteArray();
+    return { bytes, contentType: result.ContentType ?? "" };
+  }
+  if (!isLocalStorageEnabled()) return null;
+  try {
+    const filePath = localDocumentPath(objectKey);
+    const [bytes, metadata] = await Promise.all([
+      readFile(filePath),
+      readFile(`${filePath}.json`, "utf8").then(
+        (value) => JSON.parse(value) as { contentType: string },
+      ),
+    ]);
+    return { bytes: new Uint8Array(bytes), contentType: metadata.contentType };
+  } catch {
+    return null;
+  }
+}

@@ -1,9 +1,13 @@
 import {
   confirmRideParams,
+  fareFor,
+  quoteFromParams,
   detectVehicle,
   formatDistance,
   formatDuration,
+  formatMoney,
   looksLikePlace,
+  wantsLater,
   mergeIntent,
   preferenceChips,
   recentPlaces,
@@ -57,6 +61,18 @@ describe("looksLikePlace", () => {
     expect(looksLikePlace("I have 2 bags")).toBe(false);
     expect(looksLikePlace("hi")).toBe(false);
     expect(looksLikePlace("can you book me something?")).toBe(false);
+    expect(looksLikePlace("Can you book me a ride for later")).toBe(false);
+    expect(looksLikePlace("I need a ride")).toBe(false);
+    expect(looksLikePlace("book a trip")).toBe(false);
+    expect(looksLikePlace("Ridge Hospital")).toBe(true);
+  });
+});
+
+describe("wantsLater", () => {
+  it("spots booking ahead without a time", () => {
+    expect(wantsLater("Can you book me a ride for later")).toBe(true);
+    expect(wantsLater("schedule a ride to Adum")).toBe(true);
+    expect(wantsLater("take me to Adum")).toBe(false);
   });
 });
 
@@ -89,8 +105,32 @@ describe("presentation helpers", () => {
       currency: "GHS",
       distance: "5400",
       duration: "540",
+      pricing: "{}",
       vehicle: "bike",
     });
+  });
+
+  it("carries per-vehicle prices to the confirm screen and back", () => {
+    const quote = {
+      id: "8",
+      fare: 23.5,
+      currency: "GHS",
+      distance: 8000,
+      duration: 1500,
+      fares: { car: 23.5, keke: 19, bike: 14.5 },
+      surge: { car: 1.2, keke: 1, bike: 1 },
+      rush: true,
+      bookingFee: 1,
+    };
+    const restored = quoteFromParams(confirmRideParams(quote, "keke"));
+    expect(restored).toEqual(quote);
+    expect(fareFor(restored!, "keke")).toBe(19);
+    // Quotes made before per-vehicle pricing fall back to the single fare.
+    expect(fareFor({ id: "1", fare: 30, currency: "GHS", distance: 1, duration: 1 }, "bike")).toBe(
+      30,
+    );
+    expect(quoteFromParams({ quoteId: "2", fare: "12", pricing: "not json" })?.fare).toBe(12);
+    expect(quoteFromParams({})).toBeNull();
   });
 
   it("lists distinct recent destinations, newest first", () => {
@@ -111,5 +151,14 @@ describe("presentation helpers", () => {
     );
     expect(places.map((place) => place.title)).toEqual(["Accra Mall", "Osu"]);
     expect(places[0].subtitle).toBe("Spintex Rd");
+  });
+});
+
+describe("formatMoney", () => {
+  it("writes cedis as GH₵ on every phone", () => {
+    expect(formatMoney(16, "GHS")).toBe("GH₵16.00");
+    expect(formatMoney(1234.5, "GHS")).toBe("GH₵1,234.50");
+    expect(formatMoney(-6, "GHS")).toBe("-GH₵6.00");
+    expect(formatMoney(Number.NaN, "GHS")).toBe("—");
   });
 });

@@ -1,5 +1,5 @@
 import { authenticatedClerkUserId, unauthorizedResponse } from "@/lib/server/auth";
-import { getSql } from "@/lib/server/db";
+import { describeError, getSql } from "@/lib/server/db";
 
 export async function GET(request: Request) {
   const clerkId = await authenticatedClerkUserId(request);
@@ -25,7 +25,7 @@ export async function GET(request: Request) {
     const response = await sql`
       SELECT d.id, d.first_name, d.last_name, d.profile_image_url, d.car_image_url,
         d.car_seats, d.rating, d.vehicle_make, d.vehicle_model, d.vehicle_year,
-        dl.latitude, dl.longitude, dl.heading, dl.updated_at
+        app.vehicle_type, dl.latitude, dl.longitude, dl.heading, dl.updated_at
       FROM drivers d
       JOIN driver_applications app ON app.user_id = d.user_id AND app.status = 'approved'
       JOIN driver_locations dl ON dl.driver_id = d.id
@@ -67,10 +67,7 @@ export async function GET(request: Request) {
     `;
     return Response.json({ data: response });
   } catch (error) {
-    console.error(
-      "Nearby approved driver lookup failed:",
-      error instanceof Error ? error.name : "unknown",
-    );
+    console.error("Nearby approved driver lookup failed:", describeError(error));
     return Response.json({ error: "Unable to load nearby drivers." }, { status: 500 });
   }
 }

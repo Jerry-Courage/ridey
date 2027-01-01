@@ -20,13 +20,13 @@ function supportsNativeLiquidGlass() {
 export default function GlassSurface({ children, dark, style }: GlassSurfaceProps) {
   const nativeGlass = supportsNativeLiquidGlass();
   const baseStyle: ViewStyle = {
-    borderColor: dark ? "rgba(255,255,255,0.14)" : "#DDE1DB",
+    borderColor: dark ? "rgba(255,255,255,0.14)" : "#DADDE3",
     borderRadius: 27,
     borderWidth: 1,
     backgroundColor: nativeGlass
       ? "transparent"
       : dark
-        ? "rgba(20,24,22,0.86)"
+        ? "rgba(19,21,25,0.86)"
         : "rgba(255,255,255,0.93)",
     overflow: "hidden",
     shadowColor: dark ? "#000000" : "#30321F",
@@ -55,7 +55,7 @@ export default function GlassSurface({ children, dark, style }: GlassSurfaceProp
           width: 148,
           height: 112,
           borderRadius: 74,
-          backgroundColor: dark ? "rgba(50,168,117,0.035)" : "rgba(50,168,117,0.065)",
+          backgroundColor: dark ? "rgba(43,108,240,0.035)" : "rgba(43,108,240,0.065)",
         }}
       />
       <View
@@ -78,7 +78,7 @@ export default function GlassSurface({ children, dark, style }: GlassSurfaceProp
       <GlassView
         colorScheme={dark ? "dark" : "light"}
         glassEffectStyle="regular"
-        tintColor={dark ? "rgba(20,24,22,0.70)" : "rgba(255,255,255,0.88)"}
+        tintColor={dark ? "rgba(19,21,25,0.70)" : "rgba(255,255,255,0.88)"}
         style={[baseStyle, style]}
       >
         {specular}

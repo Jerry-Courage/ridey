@@ -1,6 +1,6 @@
 import { getRideyUser } from "@/lib/server/accounts";
 import { authenticatedClerkUserId, unauthorizedResponse } from "@/lib/server/auth";
-import { getSql } from "@/lib/server/db";
+import { describeError, getSql } from "@/lib/server/db";
 import { inspectDriverDocument, privateStorageReady } from "@/lib/server/storage";
 
 export async function POST(request: Request) {
@@ -44,10 +44,7 @@ export async function POST(request: Request) {
     await sql`UPDATE driver_documents SET upload_confirmed = TRUE, uploaded_at = NOW() WHERE id = ${doc.id}`;
     return Response.json({ data: { documentId: doc.id, uploaded: true } });
   } catch (error) {
-    console.error(
-      "Driver document completion failed:",
-      error instanceof Error ? error.name : "unknown",
-    );
+    console.error("Driver document completion failed:", describeError(error));
     return Response.json({ error: "Unable to verify the document upload." }, { status: 500 });
   }
 }
